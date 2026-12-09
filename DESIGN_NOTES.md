@@ -8,13 +8,17 @@
   - Gas: W / ↑ / Right Trigger / A (south) button
   - Brake & reverse: S / ↓ / Left Trigger
   - **Tilt:** A / D, ← / →, left stick or d-pad. Right leans forward (nose down), left leans back (nose up). Tilt works on the ground (light) and in the air (strong).
-  - Backspace / Y: last checkpoint. R / Start: restart.
+  - Backspace / Y: last checkpoint. R: restart. Esc / Start: pause menu. G / Back: ghost.
 - **Physics:** 2D physics (Rigidbody2D + WheelJoint2D) with 3D visuals, gravity scale 1.6, 100 Hz physics.
 - **Hook:** loose cargo crates in the bed. Each crate delivered takes 2 s off the final time.
 - **Core loop:** clean landings give a speed boost; failing costs almost nothing (instant restart, checkpoints); medals and best times.
 
-## Level
-`Ridgeline > Build Test Track` regenerates `Assets/Scenes/TestTrack.unity` from `RidgelineSceneBuilder.H(x)`.
+## Levels
+- **Scenes:** `Menu` (title screen) and `Game`. `Ridgeline > Build Game (Menu + Game scenes)` regenerates both, plus `Assets/Level/LevelKit.asset` and the Log/Checkpoint/Finish prefabs.
+- **The Game scene builds its level at runtime** (`LevelLoader`), from `LevelSession.Current`: either the hand-made **Test Track** (`TestTrackLevel.H(x)`) or a **generated level** (`LevelGenerator`).
+- **Level codes:** `RJ-<E|M|H>-<6 chars>` (difficulty + 30-bit seed in Crockford base 32). The same code always builds the same level, including the scenery. Best times and ghosts are stored per level.
+- **Generator pieces:** hills, bump runs, climbs, descents, mud climbs, log piles, tabletops and gap jumps. Gaps are sized from an assumed launch speed (×0.72 margin). Medium and Hard get a summit + big-jump set piece at about 62% of the course. Checkpoints sit on flat pads. Medal times come from a per-piece speed estimate.
+- **If you change the generator, bump `LevelGenerator.Version`.** That keeps old best times and ghosts from attaching to levels that now look different. Saved codes will then build the new layout.
 
 ## Audio
 - `Assets/Audio`: impacts (wood, metal, landings, crate smash) come from **Kenney "Impact Sounds"** (CC0, kenney.nl), processed by `Tools/kenney_mix.py` from the raw pack in `SoundSources/` (not in git). Engine, tires, wind and chimes are synthesized by `Tools/make_sfx.py`.

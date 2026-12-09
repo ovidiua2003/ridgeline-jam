@@ -10,6 +10,7 @@ namespace Ridgeline
         public Text cargoText;
         public Text popupText;
         public Text centerText;
+        public Text levelText;
 
         const float PopupDuration = 1.3f;
         float popupStart = -10f;
@@ -21,6 +22,8 @@ namespace Ridgeline
             float s = t - m * 60f;
             return $"{m}:{s:00.00}";
         }
+
+        public void SetLevelName(string name) { if (levelText) levelText.text = name; }
 
         public void SetTimer(float t) { if (timerText) timerText.text = FormatTime(t); }
 

@@ -1,0 +1,75 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f6af28d6ed8c2fb4088d1d2c0d89f03b, type: 3}
+  m_Name: LevelKit
+  m_EditorClassIdentifier: Assembly-CSharp::Ridgeline.LevelKit
+  grassTop: {fileID: 2100000, guid: 85b1af931c6a3f24e9418c403621f4af, type: 2}
+  road: {fileID: 2100000, guid: 56ccca45099a8e84787001849d96cba8, type: 2}
+  mudRoad: {fileID: 2100000, guid: 0e68d3504ba8a3b46b8463474956a172, type: 2}
+  cliff: {fileID: 2100000, guid: 2bdf9be478b30c04a9984b429a7ebb50, type: 2}
+  groundPhysics: {fileID: 6200000, guid: 4d5e5c93d109fa8459479045841975cd, type: 2}
+  mudPhysics: {fileID: 6200000, guid: bbb049fc58d2ff34a82f41bdec442d6e, type: 2}
+  groundFrontZ: -3
+  groundBackZ: 26
+  roadWidth: 3.6
+  logPrefab: {fileID: 3331201160813105718, guid: fa3200e3bd78ff54596b89c22148aca6, type: 3}
+  checkpointPrefab: {fileID: 2405981767116164822, guid: 175385e7a1795704f97d0cd710197a3f, type: 3}
+  finishPrefab: {fileID: 4035798390078049986, guid: 081c4e45418a8284a8d57384e6502b40, type: 3}
+  trees:
+  - {fileID: 919132149155446097, guid: cb7c4b3da951bee4a961320f4961946a, type: 3}
+  - {fileID: 919132149155446097, guid: 007e746ac2309824e98cadc5f48b65e2, type: 3}
+  - {fileID: 919132149155446097, guid: 5123e2937f9b4674d80a8e2bcc32a3b9, type: 3}
+  - {fileID: 919132149155446097, guid: 1406c8b18fffd2e41a303c20419a00f7, type: 3}
+  - {fileID: 919132149155446097, guid: 63df8b2c36e46fc4ba867dd4e97830e8, type: 3}
+  - {fileID: 919132149155446097, guid: 4931a074df8039d4399bbbf6c5cc5147, type: 3}
+  - {fileID: 919132149155446097, guid: 579ca3753e7f299429b16fa9cd1efb1d, type: 3}
+  - {fileID: 919132149155446097, guid: 91640288687ed9941a6f1f37cc183b98, type: 3}
+  - {fileID: 919132149155446097, guid: 03c24d686d3669343a01d019144b7020, type: 3}
+  - {fileID: 919132149155446097, guid: 9c0a0a9195770dd498d904d3d111e976, type: 3}
+  - {fileID: 919132149155446097, guid: 4666273b0d76c6249bdaf08525a87a52, type: 3}
+  - {fileID: 919132149155446097, guid: 26ef9218d65f799438d28f563434218c, type: 3}
+  - {fileID: 919132149155446097, guid: 8fda435d8babc084188dab58ad87b343, type: 3}
+  rocksBig:
+  - {fileID: 919132149155446097, guid: 29256865e0712c146bf57ebb9c4994e4, type: 3}
+  - {fileID: 919132149155446097, guid: ff80de6eee069c342813b04b2236d164, type: 3}
+  - {fileID: 919132149155446097, guid: 52b0a4dd1327f2f48b7fbf0c09e40660, type: 3}
+  - {fileID: 919132149155446097, guid: ec2f02e4953e67b42914d4cc9e1f047d, type: 3}
+  - {fileID: 919132149155446097, guid: 2ed094f72088a554aa38f12b260722af, type: 3}
+  - {fileID: 919132149155446097, guid: 73b36c27a0e065948b873546bdd6b103, type: 3}
+  rocksTall:
+  - {fileID: 919132149155446097, guid: a2add7d718e55e24ba70afa8ce14f622, type: 3}
+  - {fileID: 919132149155446097, guid: 85ca9d1e5a91e28419ad3e325f5da650, type: 3}
+  - {fileID: 919132149155446097, guid: d6c80ec089ad7ed4499b3b74b82b8733, type: 3}
+  - {fileID: 919132149155446097, guid: dbb71cf717fe8964b9e337524feffaea, type: 3}
+  - {fileID: 919132149155446097, guid: aaddaa90d109ef14b864643edd07600c, type: 3}
+  bushes:
+  - {fileID: 919132149155446097, guid: f68d80d79bb239149abf22acdf98c39a, type: 3}
+  - {fileID: 919132149155446097, guid: d8736d045d7cb62489b4af78c702ea28, type: 3}
+  - {fileID: 919132149155446097, guid: f9d7c6d7feb9f2343b0635afff977326, type: 3}
+  smallProps:
+  - {fileID: 919132149155446097, guid: 13fb317e486fe96448553bd5a1fd3c1c, type: 3}
+  - {fileID: 919132149155446097, guid: cd30b166ecc56d540aa7cd07a1e728f3, type: 3}
+  - {fileID: 919132149155446097, guid: a7fb6b59542a6c04082d6ab6b542d06f, type: 3}
+  - {fileID: 919132149155446097, guid: 0aa2515e82266d94f88b0a58c0e4ba62, type: 3}
+  - {fileID: 919132149155446097, guid: e4826766a06b09341baabe199a2d47c9, type: 3}
+  - {fileID: 919132149155446097, guid: 65c6501f7841a6948be5764c0b2fb849, type: 3}
+  - {fileID: 919132149155446097, guid: e2a98e662cc3e084c94145ab0fe77e0b, type: 3}
+  - {fileID: 919132149155446097, guid: 2c2068bd557fee145b54b503c0f93210, type: 3}
+  - {fileID: 919132149155446097, guid: f68d80d79bb239149abf22acdf98c39a, type: 3}
+  - {fileID: 919132149155446097, guid: 4b6999c8b5b298a4db3155b4b1b7ccf8, type: 3}
+  lowProps:
+  - {fileID: 919132149155446097, guid: 80eb0d97b3206584387aad0f4e51fd70, type: 3}
+  - {fileID: 919132149155446097, guid: 4b6999c8b5b298a4db3155b4b1b7ccf8, type: 3}
+  - {fileID: 919132149155446097, guid: 13fb317e486fe96448553bd5a1fd3c1c, type: 3}
+  - {fileID: 919132149155446097, guid: a7fb6b59542a6c04082d6ab6b542d06f, type: 3}
+  - {fileID: 919132149155446097, guid: e4826766a06b09341baabe199a2d47c9, type: 3}
+  logStack: {fileID: 919132149155446097, guid: 665f52e7f0f4c134fb90182f8533731f, type: 3}

@@ -19,17 +19,21 @@ namespace Ridgeline.EditorTools
     /// </summary>
     public static class RidgelineSceneBuilder
     {
-        const string ScenePath = "Assets/Scenes/TestTrack.unity";
+        const string GameScenePath = "Assets/Scenes/Game.unity";
+        const string MenuScenePath = "Assets/Scenes/Menu.unity";
+        const string OldTestTrackPath = "Assets/Scenes/TestTrack.unity";
+        const string KitPath = "Assets/Level/LevelKit.asset";
+        const string PrefabDir = "Assets/Prefabs";
         const string MatDir = "Assets/Materials";
         const string PhysDir = "Assets/Physics";
         const float Gravity = 1.6f;
 
-        // Key x positions of the level
-        const float GapSmallStart = 88f, GapSmallEnd = 96f;
-        const float RavineStart = 301f, RavineEnd = 319f;
-        const float FinishX = 360f, TrackEnd = 410f, TrackStart = -20f;
+        // Built-once assets shared by both scenes
+        static Material mGround, mGrass, mCliff, mMud, mHills, mHillsSide, mMountains, mPaint, mGlass, mTrim, mTire, mRim,
+            mLight, mCrate, mStrap, mLog, mPole, mFlag, mFinish, mParticle;
+        static PhysicsMaterial2D pGround, pMud, pTire, pBody, pCrate, pWood;
 
-        [MenuItem("Ridgeline/Build Test Track")]
+        [MenuItem("Ridgeline/Build Game (Menu + Game scenes)")]
         public static void Build()
         {
             if (EditorApplication.isPlaying)
@@ -37,53 +41,110 @@ namespace Ridgeline.EditorTools
                 EditorUtility.DisplayDialog("Ridgeline", "Exit Play mode first.", "OK");
                 return;
             }
-            if (File.Exists(ScenePath) &&
-                !EditorUtility.DisplayDialog("Ridgeline", "Rebuild TestTrack? Manual changes to that scene will be replaced.", "Rebuild", "Cancel"))
+            if ((File.Exists(GameScenePath) || File.Exists(MenuScenePath)) &&
+                !EditorUtility.DisplayDialog("Ridgeline", "Rebuild the Menu and Game scenes? Manual changes to them will be replaced.", "Rebuild", "Cancel"))
                 return;
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
 
-            EnsureFolder("Assets", "Materials");
-            EnsureFolder("Assets", "Physics");
-            EnsureFolder("Assets", "Scenes");
+            foreach (var f in new[] { "Materials", "Physics", "Scenes", "Prefabs", "Level" }) EnsureFolder("Assets", f);
+            CreateSharedAssets();
+            var kit = BuildKit();
+            BuildGameScene(kit);
+            BuildMenuScene();
 
-            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            if (File.Exists(OldTestTrackPath)) AssetDatabase.DeleteAsset(OldTestTrackPath); // replaced by the Game scene
+            EditorBuildSettings.scenes = new[]
+            {
+                new EditorBuildSettingsScene(MenuScenePath, true),
+                new EditorBuildSettingsScene(GameScenePath, true),
+            };
+            AssetDatabase.SaveAssets();
+            EditorSceneManager.OpenScene(MenuScenePath);
+            Debug.Log("[Ridgeline] Built Menu + Game scenes. Press Play in the Menu scene (or in Game to jump straight into the Test Track).");
+        }
 
-            // ---------- Materials ----------
-            var mGround = Mat("Ground_Top", new Color(0.55f, 0.45f, 0.32f));   // dirt road
-            var mGrass = Mat("Grass_Top", new Color(0.34f, 0.46f, 0.23f));
-            var mCliff = Mat("Ground_Cliff", new Color(0.38f, 0.31f, 0.25f));
-            var mMud = Mat("Mud_Top", new Color(0.26f, 0.19f, 0.13f), 0.65f);
-            var mHills = Mat("BG_Hills", new Color(0.36f, 0.42f, 0.30f));
-            var mHillsSide = Mat("BG_HillsSide", new Color(0.30f, 0.34f, 0.27f));
-            var mMountains = Mat("BG_Mountains", new Color(0.46f, 0.50f, 0.58f));
-            var mPaint = Mat("Truck_Paint", new Color(0.62f, 0.12f, 0.10f), 0.6f, 0.25f);
-            var mGlass = Mat("Truck_Glass", new Color(0.10f, 0.13f, 0.16f), 0.9f);
-            var mTrim = Mat("Truck_Trim", new Color(0.12f, 0.12f, 0.12f), 0.3f);
-            var mTire = Mat("Tire", new Color(0.07f, 0.07f, 0.07f), 0.1f);
-            var mRim = Mat("Rim", new Color(0.75f, 0.75f, 0.75f), 0.7f, 0.8f);
-            var mLight = Mat("Headlight", new Color(1f, 0.95f, 0.8f), 0.9f);
-            var mCrate = Mat("Crate_Wood", new Color(0.95f, 0.62f, 0.18f), 0.25f);   // bright so cargo reads at a glance
-            var mStrap = Mat("Crate_Strap", new Color(0.15f, 0.25f, 0.55f), 0.3f);
-            var mLog = Mat("Log", new Color(0.40f, 0.28f, 0.18f), 0.15f);
-            var mPole = Mat("Pole", new Color(0.85f, 0.85f, 0.85f), 0.4f);
-            var mFlag = Mat("Flag_Checkpoint", new Color(1f, 0.78f, 0.1f), 0.3f);
-            var mFinish = Mat("Flag_Finish", new Color(0.95f, 0.95f, 0.95f), 0.3f);
+        static void CreateSharedAssets()
+        {
+            mGround = Mat("Ground_Top", new Color(0.55f, 0.45f, 0.32f));   // dirt road
+            mGrass = Mat("Grass_Top", new Color(0.34f, 0.46f, 0.23f));
+            mCliff = Mat("Ground_Cliff", new Color(0.38f, 0.31f, 0.25f));
+            mMud = Mat("Mud_Top", new Color(0.26f, 0.19f, 0.13f), 0.65f);
+            mHills = Mat("BG_Hills", new Color(0.36f, 0.42f, 0.30f));
+            mHillsSide = Mat("BG_HillsSide", new Color(0.30f, 0.34f, 0.27f));
+            mMountains = Mat("BG_Mountains", new Color(0.46f, 0.50f, 0.58f));
+            mPaint = Mat("Truck_Paint", new Color(0.62f, 0.12f, 0.10f), 0.6f, 0.25f);
+            mGlass = Mat("Truck_Glass", new Color(0.10f, 0.13f, 0.16f), 0.9f);
+            mTrim = Mat("Truck_Trim", new Color(0.12f, 0.12f, 0.12f), 0.3f);
+            mTire = Mat("Tire", new Color(0.07f, 0.07f, 0.07f), 0.1f);
+            mRim = Mat("Rim", new Color(0.75f, 0.75f, 0.75f), 0.7f, 0.8f);
+            mLight = Mat("Headlight", new Color(1f, 0.95f, 0.8f), 0.9f);
+            mCrate = Mat("Crate_Wood", new Color(0.95f, 0.62f, 0.18f), 0.25f);   // bright so cargo reads at a glance
+            mStrap = Mat("Crate_Strap", new Color(0.15f, 0.25f, 0.55f), 0.3f);
+            mLog = Mat("Log", new Color(0.40f, 0.28f, 0.18f), 0.15f);
+            mPole = Mat("Pole", new Color(0.85f, 0.85f, 0.85f), 0.4f);
+            mFlag = Mat("Flag_Checkpoint", new Color(1f, 0.78f, 0.1f), 0.3f);
+            mFinish = Mat("Flag_Finish", new Color(0.95f, 0.95f, 0.95f), 0.3f);
 
-            // ---------- Physics materials ----------
-            var pGround = Phys("Ground", 1.0f, 0f);
-            var pMud = Phys("Mud", 0.35f, 0f);
-            var pTire = Phys("Tire", 1.3f, 0.05f);
-            var pBody = Phys("Body", 0.4f, 0.05f);
-            var pCrate = Phys("Crate", 1.0f, 0f);
-            var pWood = Phys("Wood", 0.6f, 0.05f);
+            pGround = Phys("Ground", 1.0f, 0f);
+            pMud = Phys("Mud", 0.35f, 0f);
+            pTire = Phys("Tire", 1.3f, 0.05f);
+            pBody = Phys("Body", 0.4f, 0.05f);
+            pCrate = Phys("Crate", 1.0f, 0f);
+            pWood = Phys("Wood", 0.6f, 0.05f);
 
-            // ---------- Audio clips & particle material ----------
             sLogHits = Clips("wood_log_hit_", 3);
             sWoodKnocks = Clips("wood_knock_", 4);
-            var mParticle = ParticleMat("Particle_Soft");
-            new GameObject("Audio").AddComponent<SfxPlayer>();
+            mParticle = ParticleMat("Particle_Soft");
+        }
 
-            // ---------- Environment ----------
+        // ================= Level kit & prefabs =================
+
+        static LevelKit BuildKit()
+        {
+            var kit = AssetDatabase.LoadAssetAtPath<LevelKit>(KitPath);
+            if (kit == null)
+            {
+                kit = ScriptableObject.CreateInstance<LevelKit>();
+                AssetDatabase.CreateAsset(kit, KitPath);
+            }
+            kit.grassTop = mGrass;
+            kit.road = mGround;
+            kit.mudRoad = mMud;
+            kit.cliff = mCliff;
+            kit.groundPhysics = pGround;
+            kit.mudPhysics = pMud;
+
+            var log = Log(null, Vector2.zero, mLog, pWood);
+            kit.logPrefab = SavePrefab(log, "Log");
+            kit.checkpointPrefab = SavePrefab(CheckpointObject(mPole, mFlag), "Checkpoint");
+            kit.finishPrefab = SavePrefab(FinishObject(mPole, mFinish), "Finish");
+
+            kit.trees = NatureProps("tree_pineTallA", "tree_pineTallB", "tree_pineTallC", "tree_pineTallD", "tree_pineDefaultA",
+                "tree_pineDefaultB", "tree_pineRoundA", "tree_pineRoundB", "tree_pineRoundC", "tree_detailed", "tree_oak", "tree_default", "tree_fat");
+            kit.rocksBig = NatureProps("rock_largeA", "rock_largeB", "rock_largeC", "rock_largeD", "rock_largeE", "rock_largeF");
+            kit.rocksTall = NatureProps("rock_tallA", "rock_tallB", "rock_tallC", "rock_tallD", "rock_tallE");
+            kit.bushes = NatureProps("plant_bush", "plant_bushLarge", "plant_bushDetailed");
+            kit.smallProps = NatureProps("rock_smallA", "rock_smallB", "rock_smallC", "rock_smallD", "rock_smallE", "rock_smallF",
+                "stump_round", "stump_old", "plant_bush", "grass_large");
+            kit.lowProps = NatureProps("grass", "grass_large", "rock_smallA", "rock_smallC", "rock_smallE");
+            kit.logStack = NatureProp("log_stack");
+            if (kit.trees.Length == 0) Debug.LogWarning("[Ridgeline] No nature models found in " + NatureDir + "; levels will have no scenery.");
+
+            EditorUtility.SetDirty(kit);
+            return kit;
+        }
+
+        static GameObject SavePrefab(GameObject go, string name)
+        {
+            var prefab = PrefabUtility.SaveAsPrefabAsset(go, $"{PrefabDir}/{name}.prefab");
+            Object.DestroyImmediate(go);
+            return prefab;
+        }
+
+        // ================= Scenes =================
+
+        static void BuildEnvironment(float backdropLength)
+        {
             var sunGO = new GameObject("Sun (golden hour)");
             var sun = sunGO.AddComponent<Light>();
             sun.type = LightType.Directional;
@@ -108,63 +169,58 @@ namespace Ridgeline.EditorTools
             vol.isGlobal = true;
             vol.sharedProfile = AssetDatabase.LoadAssetAtPath<VolumeProfile>("Assets/Settings/SampleSceneProfile.asset");
 
-            // ---------- Level ----------
-            var level = new GameObject("Level").transform;
-            Ground("Ground A (start, hills, kicker)", level, Sample(TrackStart, GapSmallStart), mGrass, mGround, mCliff, pGround);
-            Ground("Ground B (landing, bumps, logs)", level, Sample(GapSmallEnd, 185f), mGrass, mGround, mCliff, pGround);
-            Ground("Mud climb", level, Sample(185f, 210f), mGrass, mMud, mCliff, pMud);
-            Ground("Ground C (big climb, summit, kicker)", level, Sample(210f, RavineStart), mGrass, mGround, mCliff, pGround);
-            Ground("Ground D (landing, finish)", level, Sample(RavineEnd, TrackEnd), mGrass, mGround, mCliff, pGround);
-            BuildScenery();
-
             var bg = new GameObject("Background").transform;
-            var hills = Strip("Hills", bg, Sample(-80f, 500f, 2f, x => 7f + 5f * Mathf.Sin(x / 23f) + 2.5f * Mathf.Sin(x / 7.3f + 1f)),
-                mHills, mHillsSide, null, false, 4f, -60f);
+            var hills = Strip("Hills", bg, Sample(-120f, backdropLength, 2f, x => 7f + 5f * Mathf.Sin(x / 23f) + 2.5f * Mathf.Sin(x / 7.3f + 1f)),
+                mHills, mHillsSide, null, false, 6f, -60f);
             hills.transform.position = new Vector3(0f, -4f, 32f);
-            var mountains = Strip("Mountains", bg, Sample(-250f, 700f, 3f, x => 28f + 16f * Mathf.Sin(x / 41f) + 6f * Mathf.Sin(x / 13f + 2f)),
+            var mountains = Strip("Mountains", bg, Sample(-300f, backdropLength + 300f, 3f, x => 28f + 16f * Mathf.Sin(x / 41f) + 6f * Mathf.Sin(x / 13f + 2f)),
                 mMountains, mMountains, null, false, 4f, -80f);
             mountains.transform.position = new Vector3(0f, -8f, 130f);
+        }
 
-            Wall("Start Wall", level, TrackStart - 0.5f);
-            Wall("End Wall", level, TrackEnd + 0.5f);
+        static Camera MakeCamera()
+        {
+            var camGO = new GameObject("Main Camera") { tag = "MainCamera" };
+            var cam = camGO.AddComponent<Camera>();
+            cam.fieldOfView = 35f;
+            cam.nearClipPlane = 0.3f;
+            cam.farClipPlane = 450f;
+            camGO.AddComponent<AudioListener>();
+            var camData = cam.GetUniversalAdditionalCameraData();
+            camData.renderPostProcessing = true;
+            camData.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+            return cam;
+        }
 
-            // Loose logs to plough through
-            var logs = new GameObject("Logs").transform;
-            Log(logs, new Vector2(172.0f, 0.31f), mLog, pWood);
-            Log(logs, new Vector2(172.65f, 0.31f), mLog, pWood);
-            Log(logs, new Vector2(172.33f, 0.88f), mLog, pWood);
+        static void MakeEventSystem()
+        {
+            var es = new GameObject("EventSystem");
+            es.AddComponent<UnityEngine.EventSystems.EventSystem>();
+            es.AddComponent<UnityEngine.InputSystem.UI.InputSystemUIInputModule>();
+        }
+
+        static void BuildGameScene(LevelKit kit)
+        {
+            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            new GameObject("Audio").AddComponent<SfxPlayer>();
+            BuildEnvironment(1000f);
 
             // ---------- Truck ----------
             var truck = BuildTruck(new Vector2(0f, 1.6f), out var spec, mPaint, mGlass, mTrim, mTire, mRim, mLight, pTire, pBody);
             var crates = BuildCargo(truck.transform, spec, mCrate, mStrap, pCrate);
             AddTruckAudioAndFx(truck, mParticle);
 
-            // ---------- Checkpoints & finish ----------
-            var cps = new GameObject("Checkpoints").transform;
-            MakeCheckpoint(cps, 1, 40f, mPole, mFlag, truck.transform.position.y);
-            MakeCheckpoint(cps, 2, 165f, mPole, mFlag, truck.transform.position.y);
-            MakeCheckpoint(cps, 3, 256f, mPole, mFlag, truck.transform.position.y);
-            MakeFinish(FinishX, mPole, mFinish);
-
             // ---------- Camera ----------
-            var camGO = new GameObject("Main Camera") { tag = "MainCamera" };
-            var cam = camGO.AddComponent<Camera>();
-            cam.fieldOfView = 35f;
-            cam.nearClipPlane = 0.3f;
-            cam.farClipPlane = 400f;
-            camGO.AddComponent<AudioListener>();
-            var camData = cam.GetUniversalAdditionalCameraData();
-            camData.renderPostProcessing = true;
-            camData.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
-            var rig = camGO.AddComponent<CameraRig>();
+            var cam = MakeCamera();
+            var rig = cam.gameObject.AddComponent<CameraRig>();
             rig.target = truck;
-            // Place the camera at its gameplay angle so the Scene/Game view matches Play mode.
             var camRot = Quaternion.Euler(rig.pitch, rig.yaw, 0f);
             var camFocus = (Vector3)(truck.transform.position) + (Vector3)rig.framingOffset;
-            camGO.transform.SetPositionAndRotation(camFocus - camRot * Vector3.forward * rig.baseDistance, camRot);
+            cam.transform.SetPositionAndRotation(camFocus - camRot * Vector3.forward * rig.baseDistance, camRot);
 
-            // ---------- HUD & race ----------
+            // ---------- HUD, menus & race ----------
             var hud = BuildHud();
+            MakeEventSystem();
             var raceGO = new GameObject("Race");
             var race = raceGO.AddComponent<RaceManager>();
             race.truck = truck;
@@ -179,49 +235,66 @@ namespace Ridgeline.EditorTools
             race.cargoLostClip = Clip("crate_smash");
             race.finishClip = Clip("finish_jingle");
 
+            var menu = hud.gameObject.AddComponent<GameMenu>();
+            menu.race = race;
+            race.menu = menu;
+
             var ghostGO = new GameObject("Ghost");
             var ghost = ghostGO.AddComponent<GhostPlayer>();
             ghost.ghostMaterial = GhostMat();
             ghost.source = truck;
             race.ghost = ghost;
 
-            EditorSceneManager.SaveScene(scene, ScenePath);
-            AddToBuildSettings(ScenePath);
-            AssetDatabase.SaveAssets();
-            Selection.activeGameObject = truck.gameObject;
-            Debug.Log("[Ridgeline] Test track built at " + ScenePath + ". Press Play, hold W / ↑ to drive, A / D to tilt.");
+            // ---------- Level (built at runtime from the selected level code) ----------
+            var loader = new GameObject("Level Loader").AddComponent<LevelLoader>();
+            loader.kit = kit;
+            loader.race = race;
+            loader.spawnHeight = truck.transform.position.y;
+
+            EditorSceneManager.SaveScene(scene, GameScenePath);
         }
 
-        // ================= Level profile =================
-
-        static float Smooth(float t) { t = Mathf.Clamp01(t); return t * t * (3f - 2f * t); }
-
-        /// <summary>Ground height along the level. Gaps return NaN.</summary>
-        public static float H(float x)
+        static void BuildMenuScene()
         {
-            if (x < 10f) return 0f;
-            if (x < 70f) return 2.5f * (1f - Mathf.Cos(2f * Mathf.PI * (x - 10f) / 30f)) * 0.5f;   // two rolling hills
-            if (x < 80f) return 0f;
-            if (x <= GapSmallStart) { float t = (x - 80f) / 8f; return 2.2f * t * t; }             // small kicker
-            if (x < GapSmallEnd) return float.NaN;                                                // small gap
-            if (x < 108f) { float t = (x - GapSmallEnd) / 12f; return 1.4f * (1f - t) * (1f - t); } // downhill landing
-            if (x < 114f) return 0f;
-            if (x < 162f) { float s = Mathf.Sin(Mathf.PI * (x - 114f) / 6f); return 0.7f * s * s; } // rhythm bumps
-            if (x < 185f) return 0f;                                                              // log pile
-            if (x <= 210f) return 3.5f * Smooth((x - 185f) / 25f);                                // mud climb
-            if (x < 220f) return 3.5f;
-            if (x < 250f) return 3.5f + 10.5f * Smooth((x - 220f) / 30f);                         // big climb
-            if (x < 262f) return 14f;                                                             // summit
-            if (x < 292f) return 14f - 10f * Smooth((x - 262f) / 30f);                            // descent
-            if (x <= RavineStart) { float t = (x - 292f) / (RavineStart - 292f); return 4f + 2.5f * t * t; } // ravine kicker
-            if (x < RavineEnd) return float.NaN;                                                  // ravine
-            if (x < 343f) { float t = (x - RavineEnd) / 24f; return -1f + 4f * (1f - t) * (1f - t); } // landing slope
-            return -1f;                                                                           // finish straight
+            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            BuildEnvironment(400f);
+
+            // A strip of ground with forest so the title screen isn't empty sky
+            var ground = Strip("Ground", null, Sample(-60f, 120f, 1f, x => 1.2f * Mathf.Sin(x / 9f)), mGrass, mCliff, null, false, 29f, -25f);
+            ground.transform.position = new Vector3(0f, 0f, 11.5f);
+            var trees = NatureProps("tree_pineTallA", "tree_pineTallB", "tree_pineTallC", "tree_pineRoundA", "tree_pineDefaultA");
+            var rnd = new System.Random(7);
+            if (trees.Length > 0)
+                for (float x = -40f; x < 80f; x += 2f + (float)rnd.NextDouble() * 3f)
+                {
+                    float z = 5f + (float)rnd.NextDouble() * 18f;
+                    var go = (GameObject)PrefabUtility.InstantiatePrefab(trees[rnd.Next(trees.Length)]);
+                    go.transform.SetPositionAndRotation(new Vector3(x, 1.2f * Mathf.Sin(x / 9f) - 0.2f, z), Quaternion.Euler(0f, (float)rnd.NextDouble() * 360f, 0f));
+                    var b = PropBounds(go);
+                    if (b.size.y > 0.01f) go.transform.localScale *= (6f + (float)rnd.NextDouble() * 6f) / b.size.y;
+                }
+
+            var cam = MakeCamera();
+            cam.transform.SetPositionAndRotation(new Vector3(8f, 6f, -14f), Quaternion.Euler(8f, 25f, 0f));
+
+            var canvasGO = new GameObject("Menu Canvas");
+            var canvas = canvasGO.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            var scaler = canvasGO.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.matchWidthOrHeight = 0.5f;
+            canvasGO.AddComponent<GraphicRaycaster>();
+            canvasGO.AddComponent<MainMenu>();
+            MakeEventSystem();
+
+            EditorSceneManager.SaveScene(scene, MenuScenePath);
         }
 
-        static List<Vector2> Sample(float x0, float x1, float step = 0.5f, Func<float, float> f = null)
+        // ================= Level profile helpers =================
+
+        static List<Vector2> Sample(float x0, float x1, float step, Func<float, float> f)
         {
-            f ??= H;
             var pts = new List<Vector2>();
             for (float x = x0; x < x1 - step * 0.5f; x += step) pts.Add(new Vector2(x, f(x)));
             pts.Add(new Vector2(x1, f(x1)));
@@ -244,16 +317,7 @@ namespace Ridgeline.EditorTools
             return ts;
         }
 
-        static void Wall(string name, Transform parent, float x)
-        {
-            var go = new GameObject(name);
-            go.transform.SetParent(parent, false);
-            go.transform.position = new Vector3(x, 20f, 0f);
-            var bc = go.AddComponent<BoxCollider2D>();
-            bc.size = new Vector2(1f, 60f);
-        }
-
-        static void Log(Transform parent, Vector2 pos, Material mat, PhysicsMaterial2D phys)
+        static GameObject Log(Transform parent, Vector2 pos, Material mat, PhysicsMaterial2D phys)
         {
             var go = new GameObject("Log");
             go.transform.SetParent(parent, false);
@@ -273,24 +337,13 @@ namespace Ridgeline.EditorTools
             snd.fullVolumeSpeed = 7f;
             snd.volume = 0.9f;
             snd.pitchRange = new Vector2(0.85f, 1.1f);
+            return go;
         }
 
 
         // ================= Ground & scenery =================
 
         const string NatureDir = "Assets/Art/Nature";
-        const float GroundBackZ = 26f, GroundFrontZ = -3f;
-
-        /// <summary>Drivable ground (grass on top, reaching back for scenery) plus a dirt/mud road overlay where the truck drives.</summary>
-        static void Ground(string name, Transform parent, List<Vector2> pts, Material grass, Material road, Material cliff, PhysicsMaterial2D phys)
-        {
-            var g = Strip(name, parent, pts, grass, cliff, phys, true, GroundBackZ - GroundFrontZ, -25f);
-            g.transform.position = new Vector3(0f, 0f, (GroundBackZ + GroundFrontZ) * 0.5f);
-            var r = Strip(name + " (road)", g.transform, new List<Vector2>(pts), road, road, null, false, 3.6f, -1.5f);
-            r.transform.position = new Vector3(0f, 0.03f, 0f);
-            r.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
-        }
-
         static GameObject NatureProp(string name) => AssetDatabase.LoadAssetAtPath<GameObject>($"{NatureDir}/{name}.fbx");
 
         static GameObject[] NatureProps(params string[] names)
@@ -307,21 +360,6 @@ namespace Ridgeline.EditorTools
             var b = rs[0].bounds;
             foreach (var r in rs) b.Encapsulate(r.bounds);
             return b;
-        }
-
-        /// <summary>Places a model with its base on pos.y, scaled to the given height, yawed, colliders stripped, marked static.</summary>
-        static GameObject PlaceProp(GameObject prefab, Transform parent, Vector3 pos, float height, float yaw)
-        {
-            var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab, parent);
-            go.transform.SetPositionAndRotation(pos, Quaternion.Euler(0f, yaw, 0f));
-            var b = PropBounds(go);
-            if (b.size.y > 0.001f) go.transform.localScale *= height / b.size.y;
-            b = PropBounds(go);
-            go.transform.position += Vector3.up * (pos.y - b.min.y);
-            foreach (var c in go.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(c);
-            foreach (var t in go.GetComponentsInChildren<Transform>(true))
-                GameObjectUtility.SetStaticEditorFlags(t.gameObject, StaticEditorFlags.BatchingStatic);
-            return go;
         }
 
         /// <summary>Kenney log model as the visual for a physics log (3 m long, 0.6 m thick, centred).</summary>
@@ -342,51 +380,6 @@ namespace Ridgeline.EditorTools
             v.transform.position -= b.center - log.position;
             foreach (var c in v.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(c);
             return true;
-        }
-
-        static void BuildScenery()
-        {
-            var trees = NatureProps("tree_pineTallA", "tree_pineTallB", "tree_pineTallC", "tree_pineTallD", "tree_pineDefaultA",
-                "tree_pineDefaultB", "tree_pineRoundA", "tree_pineRoundB", "tree_pineRoundC", "tree_detailed", "tree_oak", "tree_default", "tree_fat");
-            var rocksBig = NatureProps("rock_largeA", "rock_largeB", "rock_largeC", "rock_largeD", "rock_largeE", "rock_largeF");
-            var rocksTall = NatureProps("rock_tallA", "rock_tallB", "rock_tallC", "rock_tallD", "rock_tallE");
-            var bushes = NatureProps("plant_bush", "plant_bushLarge", "plant_bushDetailed");
-            var small = NatureProps("rock_smallA", "rock_smallB", "rock_smallC", "rock_smallD", "rock_smallE", "rock_smallF",
-                "stump_round", "stump_old", "plant_bush", "grass_large");
-            var low = NatureProps("grass", "grass_large", "rock_smallA", "rock_smallC", "rock_smallE");
-            if (trees.Length == 0) { Debug.LogWarning("[Ridgeline] No nature models in " + NatureDir + "; skipping scenery."); return; }
-
-            var root = new GameObject("Scenery").transform;
-            var rnd = new System.Random(20261209); // fixed seed: same layout every rebuild
-            float R(float a, float b) => a + (float)rnd.NextDouble() * (b - a);
-            GameObject Pick(GameObject[] arr) => arr.Length > 0 ? arr[rnd.Next(arr.Length)] : null;
-            bool Solid(float x) => x > TrackStart + 1f && x < TrackEnd - 1f && !float.IsNaN(H(x - 1.5f)) && !float.IsNaN(H(x + 1.5f));
-            void Put(GameObject[] set, float x, float z, float h, float sink)
-            {
-                var p = Pick(set);
-                if (p != null) PlaceProp(p, root, new Vector3(x, H(x) - sink, z), h, R(0f, 360f));
-            }
-
-            // Forest and boulders behind the track
-            for (float x = TrackStart + 2f; x < TrackEnd - 2f; x += R(1.2f, 3f))
-            {
-                if (!Solid(x)) continue;
-                float z = R(5.5f, GroundBackZ - 1.5f);
-                double p = rnd.NextDouble();
-                if (p < 0.62) Put(trees, x, z, R(6f, 12f) * (z > 15f ? 1.15f : 1f), 0.25f);
-                else if (p < 0.80) Put(rocksBig, x, z, R(1.2f, 2.8f), 0.3f);
-                else if (p < 0.88) Put(rocksTall, x, z, R(2f, 4.5f), 0.3f);
-                else Put(bushes, x, z, R(0.8f, 1.6f), 0.1f);
-            }
-            // Small stuff just behind the road
-            for (float x = TrackStart + 2f; x < TrackEnd - 2f; x += R(1.5f, 4f))
-                if (Solid(x)) Put(small, x, R(3.4f, 5.2f), R(0.3f, 0.9f), 0.1f);
-            // Low grass and pebbles on the near edge (kept low so they never hide the truck)
-            for (float x = TrackStart + 2f; x < TrackEnd - 2f; x += R(2f, 5f))
-                if (Solid(x)) Put(low, x, R(-2.85f, -2.3f), R(0.2f, 0.45f), 0.05f);
-
-            var stack = NatureProp("log_stack");
-            if (stack != null) PlaceProp(stack, root, new Vector3(177f, H(177f), 4.3f), 1.3f, 12f);
         }
 
         // ================= Audio & effects =================
@@ -545,16 +538,17 @@ namespace Ridgeline.EditorTools
         [MenuItem("Ridgeline/Reset Best Times and Ghosts")]
         public static void ResetBests()
         {
-            if (!EditorUtility.DisplayDialog("Ridgeline", "Delete all saved best times and ghost runs?", "Delete", "Cancel")) return;
-            foreach (var s in EditorBuildSettings.scenes)
+            if (!EditorUtility.DisplayDialog("Ridgeline", "Delete all saved best times and ghost runs (Test Track and every generated level)?", "Delete", "Cancel")) return;
+            // Every best time has a ghost file named ghost_<key>.bin; use those to find the keys.
+            var keys = new HashSet<string> { "TestTrack" };
+            foreach (var f in Directory.GetFiles(Application.persistentDataPath, "ghost_*.bin"))
             {
-                string scene = Path.GetFileNameWithoutExtension(s.path);
-                PlayerPrefs.DeleteKey("Ridgeline.Best." + scene);
-                string ghost = GhostData.PathFor(scene);
-                if (File.Exists(ghost)) File.Delete(ghost);
+                keys.Add(Path.GetFileNameWithoutExtension(f).Substring("ghost_".Length));
+                File.Delete(f);
             }
+            foreach (var k in keys) PlayerPrefs.DeleteKey("Ridgeline.Best." + k);
             PlayerPrefs.Save();
-            Debug.Log("[Ridgeline] Best times and ghosts cleared.");
+            Debug.Log($"[Ridgeline] Cleared {keys.Count} best times and their ghosts.");
         }
 
         static Material ParticleMat(string name)
@@ -835,27 +829,23 @@ namespace Ridgeline.EditorTools
 
         // ================= Checkpoints, finish =================
 
-        static void MakeCheckpoint(Transform parent, int order, float x, Material pole, Material flag, float spawnHeight)
+        static GameObject CheckpointObject(Material pole, Material flag)
         {
-            var go = new GameObject($"Checkpoint {order}");
-            go.transform.SetParent(parent, false);
-            go.transform.position = new Vector3(x, H(x), 0f);
+            var go = new GameObject("Checkpoint");
             var bc = go.AddComponent<BoxCollider2D>();
             bc.isTrigger = true;
             bc.size = new Vector2(1f, 14f);
             bc.offset = new Vector2(0f, 6f);
             var cp = go.AddComponent<Checkpoint>();
-            cp.order = order;
-            cp.spawnOffset = new Vector2(0f, spawnHeight);
             Cyl("Pole", go.transform, new Vector3(0f, 1.75f, 2.2f), Vector3.zero, new Vector3(0.12f, 1.75f, 0.12f), pole);
             var f = Box("Flag", go.transform, new Vector3(0.45f, 3.1f, 2.2f), new Vector3(0.8f, 0.5f, 0.04f), flag);
             cp.flag = f.GetComponent<Renderer>();
+            return go;
         }
 
-        static void MakeFinish(float x, Material pole, Material banner)
+        static GameObject FinishObject(Material pole, Material banner)
         {
             var go = new GameObject("Finish");
-            go.transform.position = new Vector3(x, H(x), 0f);
             var bc = go.AddComponent<BoxCollider2D>();
             bc.isTrigger = true;
             bc.size = new Vector2(1f, 14f);
@@ -864,6 +854,7 @@ namespace Ridgeline.EditorTools
             Cyl("Pole Near", go.transform, new Vector3(0f, 2.2f, -2.6f), Vector3.zero, new Vector3(0.15f, 2.2f, 0.15f), pole);
             Cyl("Pole Far", go.transform, new Vector3(0f, 2.2f, 2.6f), Vector3.zero, new Vector3(0.15f, 2.2f, 0.15f), pole);
             Box("Banner", go.transform, new Vector3(0f, 4.1f, 0f), new Vector3(0.25f, 0.7f, 5.4f), banner);
+            return go;
         }
 
         // ================= HUD =================
@@ -883,9 +874,10 @@ namespace Ridgeline.EditorTools
             hud.timerText = MakeText(go.transform, "Timer", new Vector2(0.5f, 1f), new Vector2(0f, -30f), new Vector2(600f, 90f), 64, TextAnchor.UpperCenter, Color.white);
             hud.cargoText = MakeText(go.transform, "Cargo", new Vector2(0f, 1f), new Vector2(40f, -30f), new Vector2(500f, 70f), 40, TextAnchor.UpperLeft, Color.white);
             hud.popupText = MakeText(go.transform, "Popup", new Vector2(0.5f, 0.5f), new Vector2(0f, 220f), new Vector2(1400f, 120f), 72, TextAnchor.MiddleCenter, Color.white);
+            hud.levelText = MakeText(go.transform, "Level", new Vector2(1f, 1f), new Vector2(-40f, -34f), new Vector2(800f, 50f), 30, TextAnchor.UpperRight, new Color(1f, 1f, 1f, 0.85f));
             hud.centerText = MakeText(go.transform, "Center", new Vector2(0.5f, 0.5f), new Vector2(0f, -20f), new Vector2(1200f, 560f), 48, TextAnchor.MiddleCenter, Color.white);
             MakeText(go.transform, "Controls", new Vector2(0.5f, 0f), new Vector2(0f, 24f), new Vector2(1800f, 50f), 24, TextAnchor.LowerCenter, new Color(1f, 1f, 1f, 0.75f))
-                .text = "W / ↑ / RT: gas     S / ↓ / LT: brake & reverse     A D / ← → / stick: tilt     Backspace / Y: checkpoint     R / Start: restart     G / Back: ghost";
+                .text = "W / ↑ / RT: gas     S / ↓ / LT: brake & reverse     A D / ← → / stick: tilt     Backspace / Y: checkpoint     R: restart     G / Back: ghost     Esc / Start: menu";
             hud.popupText.enabled = false;
             return hud;
         }
@@ -988,14 +980,6 @@ namespace Ridgeline.EditorTools
         static void EnsureFolder(string parent, string name)
         {
             if (!AssetDatabase.IsValidFolder($"{parent}/{name}")) AssetDatabase.CreateFolder(parent, name);
-        }
-
-        static void AddToBuildSettings(string path)
-        {
-            var scenes = new List<EditorBuildSettingsScene>(EditorBuildSettings.scenes);
-            scenes.RemoveAll(s => s.path == path);
-            scenes.Insert(0, new EditorBuildSettingsScene(path, true));
-            EditorBuildSettings.scenes = scenes.ToArray();
         }
     }
 }

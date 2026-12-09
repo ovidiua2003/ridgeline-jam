@@ -17,6 +17,7 @@ namespace Ridgeline
         public TruckController truck;
         public CameraRig cameraRig;
         public RaceHud hud;
+        public GameMenu menu;
         public CargoCrate[] crates;
 
         [Header("Rules")]
@@ -72,8 +73,27 @@ namespace Ridgeline
         static readonly Color Red = new Color(1f, 0.35f, 0.3f);
         static readonly Color Grey = new Color(0.85f, 0.85f, 0.85f);
 
-        string BestKey => "Ridgeline.Best." + SceneManager.GetActiveScene().name;
-        string GhostPath => GhostData.PathFor(SceneManager.GetActiveScene().name);
+        public LevelId Id { get; private set; } = LevelId.TestTrack;
+        public bool IsRandomLevel => !Id.isTestTrack;
+        public string LevelCode => Id.Code;
+
+        string levelKey;
+        string LevelKey => levelKey ?? SceneManager.GetActiveScene().name;
+        string BestKey => "Ridgeline.Best." + LevelKey;
+        string GhostPath => GhostData.PathFor(LevelKey);
+
+        /// <summary>Called by the LevelLoader before Start: per-level save key, medal times and kill height.</summary>
+        public void Configure(LevelId id, LevelData data)
+        {
+            Id = id;
+            levelKey = id.SaveKey;
+            goldTime = data.gold;
+            silverTime = data.silver;
+            bronzeTime = data.bronze;
+            killY = data.minY - 12f;
+        }
+
+        public static float BestTimeFor(LevelId id) => PlayerPrefs.GetFloat("Ridgeline.Best." + id.SaveKey, -1f);
 
         GhostRecorder recorder;
         GhostData bestGhost;
@@ -105,7 +125,9 @@ namespace Ridgeline
                 ghost.Load(bestGhost);
             }
 
+            hud.SetLevelName(Id.Title);
             hud.ShowCenter(
+                $"<size=30>{Id.Title}</size>\n" +
                 "<b>Deliver the cargo</b>\n" +
                 $"<size=34>You're hauling {crates.Length} crates. Each one you bring to the finish\n" +
                 $"takes {crateBonusSeconds:0} s off your time. Land smoothly or they'll bounce out!</size>\n\n" +
@@ -128,7 +150,7 @@ namespace Ridgeline
         void Update()
         {
             if (TruckInput.RestartPressed) { Restart(); return; }
-            if (CurrentState == State.Finished) return;
+            if (GameMenu.Paused || CurrentState == State.Finished) return;
 
             if (TruckInput.RespawnPressed) Respawn();
             if (TruckInput.GhostTogglePressed && ghost != null)
@@ -316,13 +338,15 @@ namespace Ridgeline
                 }
             }
 
-            hud.ShowCenter(
+            string results =
                 "<b>FINISH!</b>\n" +
                 $"Time  {RaceHud.FormatTime(RaceTime)}\n" +
                 $"Cargo  {aboard}/{crates.Length}   (-{bonus:0.0}s)\n" +
                 $"<b>Final  {RaceHud.FormatTime(final)}</b>   {medal}\n" +
-                (newBest ? "<color=#7CFF7C>New best!</color>\n" : $"Best  {RaceHud.FormatTime(best)}\n") +
-                "<size=32>Press R to drive again</size>");
+                (newBest ? "<color=#7CFF7C>New best!</color>" : $"Best  {RaceHud.FormatTime(best)}") +
+                $"\n<size=26>Gold {RaceHud.FormatTime(goldTime)}  ·  Silver {RaceHud.FormatTime(silverTime)}  ·  Bronze {RaceHud.FormatTime(bronzeTime)}</size>";
+            if (menu != null) menu.ShowResults(results);
+            else hud.ShowCenter(results + "\n<size=32>Press R to drive again</size>");
         }
 
         public void Restart()

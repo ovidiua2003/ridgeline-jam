@@ -64,14 +64,24 @@ namespace Ridgeline
             }
         }
 
-        /// <summary>R or gamepad Start: restart the whole run.</summary>
+        /// <summary>R: restart the whole run. (On a controller, Restart is in the pause menu.)</summary>
         public static bool RestartPressed
         {
             get
             {
                 var k = Keyboard.current;
+                return k != null && k.rKey.wasPressedThisFrame;
+            }
+        }
+
+        /// <summary>Esc or gamepad Start: pause menu.</summary>
+        public static bool PausePressed
+        {
+            get
+            {
+                var k = Keyboard.current;
                 var g = Gamepad.current;
-                return (k != null && k.rKey.wasPressedThisFrame) || (g != null && g.startButton.wasPressedThisFrame);
+                return (k != null && k.escapeKey.wasPressedThisFrame) || (g != null && g.startButton.wasPressedThisFrame);
             }
         }
 
