@@ -1,0 +1,238 @@
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace Ridgeline
+{
+    /// <summary>
+    /// Runs one level: timer (starts on first gas), checkpoints, respawns, cargo tracking,
+    /// the finish (time minus cargo bonus, medal, best time) and instant restart.
+    /// </summary>
+    public class RaceManager : MonoBehaviour
+    {
+        public enum State { Ready, Running, Finished }
+
+        public static RaceManager Instance { get; private set; }
+
+        [Header("References")]
+        public TruckController truck;
+        public CameraRig cameraRig;
+        public RaceHud hud;
+        public CargoCrate[] crates;
+
+        [Header("Rules")]
+        [Tooltip("Falling below this height respawns at the last checkpoint.")]
+        public float killY = -15f;
+        [Tooltip("Seconds taken off the final time per crate delivered.")]
+        public float crateBonusSeconds = 2f;
+        [Tooltip("A crate outside the bed this long is lost for the run.")]
+        public float cargoLostDelay = 0.75f;
+
+        [Header("Medals (final time in seconds)")]
+        public float goldTime = 45f;
+        public float silverTime = 55f;
+        public float bronzeTime = 70f;
+
+        [Header("Physics")]
+        [Tooltip("Physics steps per second. 100 keeps suspension and fast jumps stable.")]
+        public float physicsRate = 100f;
+
+        public State CurrentState { get; private set; } = State.Ready;
+        public float RaceTime { get; private set; }
+
+        Vector2 startPosition;
+        Checkpoint lastCheckpoint;
+        float[] crateOutTime;
+
+        static readonly Color Green = new Color(0.45f, 1f, 0.45f);
+        static readonly Color Orange = new Color(1f, 0.7f, 0.2f);
+        static readonly Color Yellow = new Color(1f, 0.9f, 0.3f);
+        static readonly Color Red = new Color(1f, 0.35f, 0.3f);
+        static readonly Color Grey = new Color(0.85f, 0.85f, 0.85f);
+
+        string BestKey => "Ridgeline.Best." + SceneManager.GetActiveScene().name;
+
+        void Awake()
+        {
+            Instance = this;
+            Time.fixedDeltaTime = 1f / physicsRate;
+        }
+
+        void Start()
+        {
+            startPosition = truck.Body.position;
+            crateOutTime = new float[crates.Length];
+            foreach (var c in crates) if (c != null) c.CaptureSlot(truck.transform);
+
+            truck.Landed += OnLanded;
+            truck.FlipCompleted += OnFlip;
+            truck.Crashed += Respawn;
+
+            hud.ShowCenter("Press gas to start");
+            UpdateHud();
+        }
+
+        void OnDestroy()
+        {
+            if (Instance == this) Instance = null;
+            if (truck != null)
+            {
+                truck.Landed -= OnLanded;
+                truck.FlipCompleted -= OnFlip;
+                truck.Crashed -= Respawn;
+            }
+        }
+
+        void Update()
+        {
+            if (TruckInput.RestartPressed) { Restart(); return; }
+            if (CurrentState == State.Finished) return;
+
+            if (TruckInput.RespawnPressed) Respawn();
+
+            if (CurrentState == State.Ready && TruckInput.Throttle > 0.1f)
+            {
+                CurrentState = State.Running;
+                hud.HideCenter();
+            }
+            if (CurrentState == State.Running) RaceTime += Time.deltaTime;
+
+            if (truck.Body.position.y < killY) Respawn();
+            CheckCargo();
+            UpdateHud();
+        }
+
+        void UpdateHud()
+        {
+            hud.SetTimer(RaceTime);
+            hud.SetCargo(CratesNotLost(), crates.Length);
+        }
+
+        // ---------- Cargo ----------
+
+        bool IsAboard(CargoCrate c)
+        {
+            Vector2 local = truck.transform.InverseTransformPoint(c.transform.position);
+            return local.x > -2.2f && local.x < 0.6f && local.y > -0.3f && local.y < 2.5f;
+        }
+
+        void CheckCargo()
+        {
+            for (int i = 0; i < crates.Length; i++)
+            {
+                var c = crates[i];
+                if (c == null || c.Lost) continue;
+                if (IsAboard(c)) { crateOutTime[i] = 0f; continue; }
+
+                crateOutTime[i] += Time.deltaTime;
+                if (crateOutTime[i] > cargoLostDelay)
+                {
+                    c.Lost = true;
+                    hud.Popup("Cargo lost!", Red);
+                    if (cameraRig) cameraRig.Shake(0.15f);
+                }
+            }
+        }
+
+        int CratesNotLost()
+        {
+            int n = 0;
+            foreach (var c in crates) if (c != null && !c.Lost) n++;
+            return n;
+        }
+
+        int CratesAboard()
+        {
+            int n = 0;
+            foreach (var c in crates) if (c != null && !c.Lost && IsAboard(c)) n++;
+            return n;
+        }
+
+        // ---------- Checkpoints, respawn, finish ----------
+
+        /// <summary>Returns true if this checkpoint was newly reached.</summary>
+        public bool ReachCheckpoint(Checkpoint cp)
+        {
+            if (CurrentState == State.Finished) return false;
+            if (lastCheckpoint != null && cp.order <= lastCheckpoint.order) return false;
+            lastCheckpoint = cp;
+            hud.Popup("Checkpoint", Yellow);
+            return true;
+        }
+
+        public void Respawn()
+        {
+            if (CurrentState == State.Finished) return;
+            Vector2 p = lastCheckpoint != null ? lastCheckpoint.SpawnPosition : startPosition;
+            truck.ResetTo(p);
+
+            for (int i = 0; i < crates.Length; i++)
+            {
+                var c = crates[i];
+                if (c == null || c.Lost) continue;
+                c.ResetTo(truck.transform.TransformPoint(c.LocalSlot));
+                crateOutTime[i] = 0f;
+            }
+
+            if (cameraRig) cameraRig.SnapToTarget();
+            hud.Popup("Respawn", Grey);
+        }
+
+        public void Finish()
+        {
+            if (CurrentState != State.Running) return;
+            CurrentState = State.Finished;
+            truck.ControlsEnabled = false;
+
+            int aboard = CratesAboard();
+            float bonus = aboard * crateBonusSeconds;
+            float final = Mathf.Max(0f, RaceTime - bonus);
+
+            string medal;
+            if (final <= goldTime) medal = "<color=#FFD54A>GOLD</color>";
+            else if (final <= silverTime) medal = "<color=#D9E1E8>SILVER</color>";
+            else if (final <= bronzeTime) medal = "<color=#D08A4E>BRONZE</color>";
+            else medal = $"No medal (bronze is {RaceHud.FormatTime(bronzeTime)})";
+
+            float best = PlayerPrefs.GetFloat(BestKey, float.MaxValue);
+            bool newBest = final < best;
+            if (newBest)
+            {
+                best = final;
+                PlayerPrefs.SetFloat(BestKey, best);
+                PlayerPrefs.Save();
+            }
+
+            hud.ShowCenter(
+                "<b>FINISH!</b>\n" +
+                $"Time  {RaceHud.FormatTime(RaceTime)}\n" +
+                $"Cargo  {aboard}/{crates.Length}   (-{bonus:0.0}s)\n" +
+                $"<b>Final  {RaceHud.FormatTime(final)}</b>   {medal}\n" +
+                (newBest ? "<color=#7CFF7C>New best!</color>\n" : $"Best  {RaceHud.FormatTime(best)}\n") +
+                "<size=32>Press R to drive again</size>");
+        }
+
+        public void Restart()
+        {
+            var scene = SceneManager.GetActiveScene();
+            if (scene.buildIndex >= 0) SceneManager.LoadScene(scene.buildIndex);
+            else SceneManager.LoadScene(scene.name);
+        }
+
+        // ---------- Feedback ----------
+
+        void OnLanded(LandingInfo info)
+        {
+            if (cameraRig) cameraRig.Shake(Mathf.Clamp01(info.impactSpeed / 30f) * 0.6f);
+            if (CurrentState == State.Finished) return;
+
+            if (info.clean) hud.Popup(info.bigAir ? "Big air + clean landing!" : "Clean landing!", Green);
+            else if (info.bigAir) hud.Popup("Big air!", Orange);
+        }
+
+        void OnFlip(int count)
+        {
+            if (CurrentState == State.Finished) return;
+            hud.Popup(count > 1 ? $"{count}x Flip!" : "Flip!", Orange);
+        }
+    }
+}
