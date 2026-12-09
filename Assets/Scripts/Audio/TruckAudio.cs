@@ -22,11 +22,11 @@ namespace Ridgeline
         [Header("Engine")]
         [Range(1, 6)] public int gears = 4;
         [Tooltip("Engine loop pitch at low and high RPM.")]
-        public Vector2 rpmPitch = new Vector2(0.6f, 1.9f);
-        [Range(0f, 1f)] public float idleVolume = 0.3f;
-        [Range(0f, 1f)] public float throttleVolume = 0.75f;
+        public Vector2 rpmPitch = new Vector2(0.75f, 1.45f);
+        [Range(0f, 1f)] public float idleVolume = 0.14f;
+        [Range(0f, 1f)] public float throttleVolume = 0.38f;
         [Tooltip("Low-pass cutoff off-throttle and on full throttle (Hz).")]
-        public Vector2 filterCutoff = new Vector2(900f, 5500f);
+        public Vector2 filterCutoff = new Vector2(500f, 2200f);
 
         [Header("Tires & wind")]
         public float tiresFullSpeed = 16f;

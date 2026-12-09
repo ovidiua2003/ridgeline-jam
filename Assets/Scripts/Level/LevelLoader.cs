@@ -28,6 +28,23 @@ namespace Ridgeline
         public LevelData Data { get; private set; }
         public LevelTheme Theme { get; private set; }
 
+        // Ground renderers and their plain materials, so the graphics setting can swap textures live.
+        readonly List<(MeshRenderer renderer, Material[] flat)> groundRenderers = new List<(MeshRenderer, Material[])>();
+
+        void OnEnable() => GraphicsQuality.Changed += ApplyGraphics;
+        void OnDisable() => GraphicsQuality.Changed -= ApplyGraphics;
+
+        void ApplyGraphics()
+        {
+            foreach (var (r, flat) in groundRenderers)
+            {
+                if (r == null) continue;
+                var mats = new Material[flat.Length];
+                for (int i = 0; i < flat.Length; i++) mats[i] = GraphicsQuality.Textures ? kit.Hd(flat[i]) : flat[i];
+                r.sharedMaterials = mats;
+            }
+        }
+
         void Awake()
         {
             Id = LevelSession.Current;
@@ -125,6 +142,7 @@ namespace Ridgeline
             foreach (var p in d.logs) Instantiate(obstacle, p, Quaternion.identity, obstacles);
 
             BuildScenery(root, d);
+            ApplyGraphics();
         }
 
         void Ground(Transform parent, StripData s, float bottom)
@@ -145,6 +163,9 @@ namespace Ridgeline
             var road = MakeStrip("Road", g.transform, s.points, roadMat, roadMat, false, kit.roadWidth, MinY(s.points) - 2f);
             road.transform.position = new Vector3(0f, 0.03f, 0f);
             road.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
+
+            groundRenderers.Add((g.GetComponent<MeshRenderer>(), new[] { top, cliff }));
+            groundRenderers.Add((road.GetComponent<MeshRenderer>(), new[] { roadMat, roadMat }));
         }
 
         static float MinY(List<Vector2> pts)

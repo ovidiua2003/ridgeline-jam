@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Ridgeline
@@ -20,6 +21,26 @@ namespace Ridgeline
 
         [Header("Themes (one per ThemeId; Forest is the fallback)")]
         public LevelTheme[] themes;
+
+        [Header("Textured variants (used from Graphics: Medium up)")]
+        public Material[] flatMaterials;
+        public Material[] hdMaterials;
+
+        [System.NonSerialized] Dictionary<Material, Material> hdMap;
+
+        /// <summary>The textured version of a ground material, or the material itself if there is none.</summary>
+        public Material Hd(Material m)
+        {
+            if (m == null) return null;
+            if (hdMap == null)
+            {
+                hdMap = new Dictionary<Material, Material>();
+                if (flatMaterials != null && hdMaterials != null)
+                    for (int i = 0; i < flatMaterials.Length && i < hdMaterials.Length; i++)
+                        if (flatMaterials[i] != null && hdMaterials[i] != null) hdMap[flatMaterials[i]] = hdMaterials[i];
+            }
+            return hdMap.TryGetValue(m, out var h) ? h : m;
+        }
 
         [Header("Gameplay prefabs")]
         public GameObject logPrefab;

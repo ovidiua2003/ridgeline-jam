@@ -64,6 +64,8 @@ namespace Ridgeline
             Ui.Button(main, "Enter level code", () => Show(enterCode));
             Ui.Button(main, "Saved levels", () => Show(saved));
             Ui.Button(main, "Test Track", () => Play(LevelId.TestTrack));
+            Button gfx = null;
+            gfx = Ui.Button(main, GraphicsQuality.Label, () => { GraphicsQuality.Cycle(); Ui.SetLabel(gfx, GraphicsQuality.Label); }, 56f, 26);
             Ui.Button(main, "Quit", Quit, 56f, 26);
         }
 

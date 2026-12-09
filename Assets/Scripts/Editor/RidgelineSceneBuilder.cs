@@ -130,6 +130,7 @@ namespace Ridgeline.EditorTools
             kit.lowProps = NatureProps("grass", "grass_large", "rock_smallA", "rock_smallC", "rock_smallE");
             kit.logStack = NatureProp("log_stack");
             kit.themes = BuildThemes(kit.logPrefab);
+            BuildHdMaterials(kit);
             if (kit.trees.Length == 0) Debug.LogWarning("[Ridgeline] No nature models found in " + NatureDir + "; levels will have no scenery.");
 
             EditorUtility.SetDirty(kit);
@@ -395,6 +396,96 @@ namespace Ridgeline.EditorTools
             v.transform.position -= b.center - log.position;
             foreach (var c in v.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(c);
             return true;
+        }
+
+        // ================= High-detail (textured) materials =================
+
+        static readonly Dictionary<Material, Material> hdVariants = new Dictionary<Material, Material>();
+        static bool forceTextures;
+
+        [MenuItem("Ridgeline/Regenerate Textures and Build")]
+        public static void RegenerateTexturesAndBuild()
+        {
+            forceTextures = true;
+            try { Build(); }
+            finally { forceTextures = false; }
+        }
+
+        static int StableHash(string s)
+        {
+            unchecked
+            {
+                int h = 17;
+                foreach (char c in s) h = h * 31 + c;
+                return Mathf.Abs(h % 100000);
+            }
+        }
+
+        /// <summary>Textured copy of a flat ground material: generated albedo (smoothness in alpha) + normal map.</summary>
+        static Material MakeHd(Material flat, SurfaceKind kind)
+        {
+            if (flat == null) return null;
+            if (hdVariants.TryGetValue(flat, out var existing)) return existing;
+
+            Color c = flat.HasProperty("_BaseColor") ? flat.GetColor("_BaseColor") : Color.grey;
+            float sm = flat.HasProperty("_Smoothness") ? flat.GetFloat("_Smoothness") : 0.2f;
+            EditorUtility.DisplayProgressBar("Ridgeline", $"Generating {kind} texture for {flat.name}...", hdVariants.Count / 40f);
+            var (albedo, normal) = TextureForge.Get(flat.name, kind, c, sm, StableHash(flat.name), forceTextures);
+
+            EnsureFolder(MatDir, "HD");
+            string path = $"{MatDir}/HD/{flat.name}_HD.mat";
+            var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (m == null)
+            {
+                m = new Material(flat);
+                AssetDatabase.CreateAsset(m, path);
+            }
+            else m.CopyPropertiesFromMaterial(flat);
+
+            m.SetColor("_BaseColor", Color.white);
+            m.SetTexture("_BaseMap", albedo);
+            m.mainTextureScale = Vector2.one;
+            m.SetTexture("_BumpMap", normal);
+            m.SetFloat("_BumpScale", 1f);
+            m.EnableKeyword("_NORMALMAP");
+            m.SetFloat("_Smoothness", 1f);                 // multiplied by the albedo alpha
+            m.SetFloat("_SmoothnessTextureChannel", 1f);   // smoothness from albedo alpha
+            m.EnableKeyword("_SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A");
+            EditorUtility.SetDirty(m);
+            hdVariants[flat] = m;
+            return m;
+        }
+
+        static void BuildHdMaterials(LevelKit kit)
+        {
+            hdVariants.Clear();
+            var kinds = new Dictionary<ThemeId, (SurfaceKind top, SurfaceKind road, SurfaceKind slippery, SurfaceKind cliff)>
+            {
+                { ThemeId.Forest,   (SurfaceKind.Grass,    SurfaceKind.Dirt,         SurfaceKind.Mud,      SurfaceKind.Rock) },
+                { ThemeId.Autumn,   (SurfaceKind.Leaves,   SurfaceKind.Dirt,         SurfaceKind.Mud,      SurfaceKind.Rock) },
+                { ThemeId.DarkPine, (SurfaceKind.Grass,    SurfaceKind.Dirt,         SurfaceKind.Mud,      SurfaceKind.Rock) },
+                { ThemeId.Desert,   (SurfaceKind.Sand,     SurfaceKind.Dirt,         SurfaceKind.Sand,     SurfaceKind.Rock) },
+                { ThemeId.Snow,     (SurfaceKind.Snow,     SurfaceKind.Snow,         SurfaceKind.Ice,      SurfaceKind.Rock) },
+                { ThemeId.City,     (SurfaceKind.Pavement, SurfaceKind.AsphaltLines, SurfaceKind.WetPatch, SurfaceKind.Concrete) },
+                { ThemeId.Neon,     (SurfaceKind.Pavement, SurfaceKind.WetAsphalt,   SurfaceKind.WetPatch, SurfaceKind.Concrete) },
+                { ThemeId.Moon,     (SurfaceKind.Regolith, SurfaceKind.Regolith,     SurfaceKind.Regolith, SurfaceKind.Rock) },
+                { ThemeId.Stunt,    (SurfaceKind.Turf,     SurfaceKind.Track,        SurfaceKind.WetPatch, SurfaceKind.Concrete) },
+            };
+            try
+            {
+                foreach (var t in kit.themes)
+                {
+                    if (t == null || !kinds.TryGetValue(t.id, out var k)) continue;
+                    MakeHd(t.groundTop, k.top);
+                    MakeHd(t.road, k.road);
+                    MakeHd(t.slipperyRoad, k.slippery);
+                    MakeHd(t.cliff, k.cliff);
+                }
+            }
+            finally { EditorUtility.ClearProgressBar(); }
+
+            kit.flatMaterials = hdVariants.Keys.ToArray();
+            kit.hdMaterials = kit.flatMaterials.Select(f => hdVariants[f]).ToArray();
         }
 
         // ================= Themes =================
@@ -869,6 +960,11 @@ namespace Ridgeline.EditorTools
             var ta = truck.gameObject.AddComponent<TruckAudio>();
             ta.engine = LoopSource(truck.transform, "Engine Audio", Clip("engine_loop"));
             ta.engineFilter = ta.engine.gameObject.AddComponent<AudioLowPassFilter>();
+            // Engine sits under the mix: quiet, muffled, modest pitch range.
+            ta.rpmPitch = new Vector2(0.75f, 1.45f);
+            ta.idleVolume = 0.14f;
+            ta.throttleVolume = 0.38f;
+            ta.filterCutoff = new Vector2(500f, 2200f);
             ta.tires = LoopSource(truck.transform, "Tires Audio", Clip("tires_loop"));
             ta.wind = LoopSource(truck.transform, "Wind Audio", Clip("wind_loop"));
             ta.landingClips = Clips("land_thump_", 3);
@@ -1209,6 +1305,8 @@ namespace Ridgeline.EditorTools
                 foreach (var w in model.front) AttachWheel(w, front.transform, spec.wheelScale);
                 Object.DestroyImmediate(model.root);
 
+                AddPaintAndReflections(body, model);
+
                 var b = model.body.GetComponentInChildren<Renderer>().bounds;
                 Debug.Log($"[Ridgeline] Truck model placed. Body bounds (local): {b.min - body.transform.position} .. {b.max - body.transform.position}, wheel radius {radius:0.000}");
             }
@@ -1229,6 +1327,66 @@ namespace Ridgeline.EditorTools
             tc.brakeTorque *= k;
             tc.engineBrakeTorque *= k;
             return tc;
+        }
+
+        // The truck and its cargo are drawn on this built-in layer so the truck's own reflection probe ignores them.
+        const int TruckVisualLayer = 1; // "TransparentFX"
+
+        static void SetLayer(Transform root, int layer)
+        {
+            foreach (var t in root.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = layer;
+        }
+
+        /// <summary>Glossy paint variant of the pickup body plus a reflection probe that travels with it.</summary>
+        static void AddPaintAndReflections(GameObject body, TruckModel model)
+        {
+            SetLayer(model.body, TruckVisualLayer);
+            foreach (var w in model.front) SetLayer(w, TruckVisualLayer);
+            foreach (var w in model.back) SetLayer(w, TruckVisualLayer);
+
+            var renderers = model.body.GetComponentsInChildren<Renderer>();
+            var plain = renderers.Select(r => r.sharedMaterial).ToArray();
+            EnsureFolder(MatDir, "HD");
+            var glossy = plain.Select(src =>
+            {
+                if (src == null) return null;
+                string path = $"{MatDir}/HD/Truck_{src.name}_Gloss.mat";
+                var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+                if (m == null)
+                {
+                    m = new Material(src);
+                    AssetDatabase.CreateAsset(m, path);
+                }
+                else m.CopyPropertiesFromMaterial(src);
+                if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", 0.78f);
+                if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", 0.3f);
+                if (m.HasProperty("_SmoothnessTextureChannel")) m.SetFloat("_SmoothnessTextureChannel", 0f);
+                m.DisableKeyword("_SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A");
+                EditorUtility.SetDirty(m);
+                return m;
+            }).ToArray();
+
+            var probeGO = new GameObject("Reflection Probe");
+            probeGO.transform.SetParent(body.transform, false);
+            probeGO.transform.localPosition = new Vector3(0f, 0.6f, 0f);
+            var probe = probeGO.AddComponent<ReflectionProbe>();
+            probe.mode = UnityEngine.Rendering.ReflectionProbeMode.Realtime;
+            probe.refreshMode = UnityEngine.Rendering.ReflectionProbeRefreshMode.EveryFrame;
+            probe.timeSlicingMode = UnityEngine.Rendering.ReflectionProbeTimeSlicingMode.IndividualFaces;
+            probe.resolution = 128;
+            probe.size = new Vector3(60f, 30f, 60f);
+            probe.hdr = true;
+            probe.importance = 2;
+            probe.nearClipPlane = 0.5f;
+            probe.farClipPlane = 150f;
+            probe.shadowDistance = 25f;
+            probe.cullingMask = ~(1 << TruckVisualLayer);
+
+            var paint = body.AddComponent<TruckPaint>();
+            paint.bodyRenderers = renderers;
+            paint.plain = plain;
+            paint.glossy = glossy;
+            paint.probe = probe;
         }
 
         /// <summary>Moves a model wheel onto its physics wheel (centred on the axle) and enlarges it.</summary>
@@ -1316,6 +1474,7 @@ namespace Ridgeline.EditorTools
                 Box("Visual", go.transform, Vector3.zero, new Vector3(size, size, 1.0f), mat);
                 Box("Strap", go.transform, Vector3.zero, new Vector3(0.1f, size + 0.02f, 1.02f), strap);
                 Box("Band", go.transform, Vector3.zero, new Vector3(size + 0.02f, 0.08f, 1.02f), strap);
+                foreach (Transform child in go.transform) child.gameObject.layer = TruckVisualLayer;
                 var snd = go.AddComponent<ImpactSound>();
                 snd.clips = sWoodKnocks;
                 snd.minSpeed = 0.9f;

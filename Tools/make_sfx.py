@@ -37,19 +37,18 @@ def save(name, x, peak=-1.0, do_fade=True):
     wavfile.write(os.path.join(OUT, name + '.wav'), SR, (x*32767).astype(np.int16))
     print('wrote', name, f'{len(x)/SR:.2f}s')
 
-# ---------- Engine loop: V8-ish rumble, firing pulses + harmonics ----------
+# ---------- Engine loop: soft, low rumble (sits under the mix) ----------
 def engine():
-    d = 2.25; tt = t(d); f0 = 38.0
+    d = 2.25; tt = t(d); f0 = 36.0
     x = np.zeros_like(tt)
-    for k, a in [(1, 1.0), (2, 0.8), (3, 0.45), (4, 0.5), (6, 0.25), (8, 0.18), (12, 0.08)]:
+    for k, a in [(1, 1.0), (2, 0.55), (3, 0.22), (4, 0.18), (6, 0.06)]:
         x += a*np.sin(2*np.pi*f0*k*tt + rng.uniform(0, 6.28))
-    # firing pulses (4 per crank rev) shape the bark
-    fire = (0.5 + 0.5*np.sin(2*np.pi*f0*2*tt))**6
-    n = lp(noise(d), 900)*fire*1.4
-    x = x*(0.65 + 0.35*fire) + n
-    x *= 1 + 0.06*np.sin(2*np.pi*3*tt) + 0.04*np.sin(2*np.pi*7*tt)  # slight lope
-    x = lp(x, 1800, 4)
-    x = np.tanh(x*1.6)
+    fire = (0.5 + 0.5*np.sin(2*np.pi*f0*2*tt))**3
+    rumble = lp(noise(d), 220, 4)*1.2
+    x = x*(0.8 + 0.2*fire) + rumble*(0.7 + 0.3*fire)
+    x *= 1 + 0.04*np.sin(2*np.pi*3*tt) + 0.03*np.sin(2*np.pi*7*tt)  # gentle lope
+    x = lp(x, 700, 4)
+    x = np.tanh(x*0.8)
     return loopify(x)
 save('engine_loop', engine(), -3, do_fade=False)
 

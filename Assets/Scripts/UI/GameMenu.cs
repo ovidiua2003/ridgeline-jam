@@ -50,6 +50,8 @@ namespace Ridgeline
             var row = Ui.Row(pausePanel);
             savePause = Ui.Button(row, "Save level", ToggleSave);
             copyPause = Ui.Button(row, "Copy code", () => Copy(copyPause));
+            Button gfx = null;
+            gfx = Ui.Button(pausePanel, GraphicsQuality.Label, () => { GraphicsQuality.Cycle(); Ui.SetLabel(gfx, GraphicsQuality.Label); }, 56f, 26);
             Ui.Button(pausePanel, "Main menu", ToMenu);
         }
 
