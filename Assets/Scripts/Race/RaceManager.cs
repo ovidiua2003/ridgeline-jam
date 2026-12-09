@@ -168,6 +168,7 @@ namespace Ridgeline
 
         void Update()
         {
+            if (SceneLoader.Busy) return;
             if (TruckInput.RestartPressed) { Restart(); return; }
             if (GameMenu.Paused || CurrentState == State.Finished) return;
 
@@ -414,9 +415,7 @@ namespace Ridgeline
         public void Restart()
         {
             Time.timeScale = 1f;
-            var scene = SceneManager.GetActiveScene();
-            if (scene.buildIndex >= 0) SceneManager.LoadScene(scene.buildIndex);
-            else SceneManager.LoadScene(scene.name);
+            SceneLoader.Reload();
         }
 
         // ---------- Feedback ----------

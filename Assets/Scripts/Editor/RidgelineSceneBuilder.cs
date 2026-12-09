@@ -20,6 +20,8 @@ namespace Ridgeline.EditorTools
     /// </summary>
     public static class RidgelineSceneBuilder
     {
+        const string BootScenePath = "Assets/Scenes/Boot.unity";
+        const string LogoPath = "Assets/Resources/RidgelineSplash.jpg";
         const string GameScenePath = "Assets/Scenes/Game.unity";
         const string MenuScenePath = "Assets/Scenes/Menu.unity";
         const string OldTestTrackPath = "Assets/Scenes/TestTrack.unity";
@@ -51,18 +53,22 @@ namespace Ridgeline.EditorTools
             CreateSharedAssets();
             sAo = ConfigureAmbientOcclusion();
             var kit = BuildKit();
+            EnsureLogoSprite();
             BuildGameScene(kit);
+            FillWarmup(kit);
             BuildMenuScene();
+            BuildBootScene(kit);
 
             if (File.Exists(OldTestTrackPath)) AssetDatabase.DeleteAsset(OldTestTrackPath); // replaced by the Game scene
             EditorBuildSettings.scenes = new[]
             {
+                new EditorBuildSettingsScene(BootScenePath, true),
                 new EditorBuildSettingsScene(MenuScenePath, true),
                 new EditorBuildSettingsScene(GameScenePath, true),
             };
             AssetDatabase.SaveAssets();
-            EditorSceneManager.OpenScene(MenuScenePath);
-            Debug.Log("[Ridgeline] Built Menu + Game scenes. Press Play in the Menu scene (or in Game to jump straight into the Test Track).");
+            EditorSceneManager.OpenScene(BootScenePath);
+            Debug.Log("[Ridgeline] Built Boot, Menu and Game scenes. Press Play in Boot for the full start-up (splash, loading), in Menu for the title screen, or in Game to jump straight into the Test Track.");
         }
 
         static void CreateSharedAssets()
@@ -145,6 +151,58 @@ namespace Ridgeline.EditorTools
             var prefab = PrefabUtility.SaveAsPrefabAsset(go, $"{PrefabDir}/{name}.prefab");
             Object.DestroyImmediate(go);
             return prefab;
+        }
+
+        // ================= Boot, logo & warm-up =================
+
+        static void EnsureLogoSprite()
+        {
+            if (!(AssetImporter.GetAtPath(LogoPath) is TextureImporter ti))
+            {
+                Debug.LogWarning("[Ridgeline] Logo not found at " + LogoPath);
+                return;
+            }
+            if (ti.textureType == TextureImporterType.Sprite && !ti.mipmapEnabled) return;
+            ti.textureType = TextureImporterType.Sprite;
+            ti.spriteImportMode = SpriteImportMode.Single;
+            ti.mipmapEnabled = false;
+            ti.alphaIsTransparency = false;
+            ti.maxTextureSize = 4096;
+            ti.textureCompression = TextureImporterCompression.CompressedHQ;
+            ti.SaveAndReimport();
+        }
+
+        /// <summary>Things the boot warm-up should render besides the level kit: the truck, its paint, effects, UI-ish props.</summary>
+        static void FillWarmup(LevelKit kit)
+        {
+            kit.warmupObjects = Ms("Vehicles/truck");
+            var mats = new List<Material> { mParticle, GhostMat(), mCrate, mStrap, mPole, mFlag, mFinish };
+            foreach (var guid in AssetDatabase.FindAssets("t:Material Truck_", new[] { MatDir + "/HD" }))
+                mats.Add(AssetDatabase.LoadAssetAtPath<Material>(AssetDatabase.GUIDToAssetPath(guid)));
+            kit.warmupMaterials = mats.Where(m => m != null).ToArray();
+            EditorUtility.SetDirty(kit);
+            AssetDatabase.SaveAssets();
+        }
+
+        static void BuildBootScene(LevelKit kit)
+        {
+            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            var camGO = new GameObject("Main Camera") { tag = "MainCamera" };
+            var cam = camGO.AddComponent<Camera>();
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = new Color(0.12f, 0.15f, 0.18f);
+            camGO.AddComponent<AudioListener>();
+
+            var canvasGO = new GameObject("Boot Canvas");
+            var canvas = canvasGO.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            var scaler = canvasGO.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            scaler.matchWidthOrHeight = 0.5f;
+            var boot = canvasGO.AddComponent<BootScreen>();
+            boot.kit = kit;
+            EditorSceneManager.SaveScene(scene, BootScenePath);
         }
 
         // ================= Scenes =================

@@ -27,6 +27,8 @@ namespace Ridgeline
         public LevelId Id { get; private set; }
         public LevelData Data { get; private set; }
         public LevelTheme Theme { get; private set; }
+        /// <summary>True once the level has been built (the loading screen waits for this).</summary>
+        public static bool Ready { get; private set; }
 
         // Ground renderers and their plain materials, so the graphics setting can swap textures live.
         readonly List<(MeshRenderer renderer, Material[] flat)> groundRenderers = new List<(MeshRenderer, Material[])>();
@@ -47,6 +49,7 @@ namespace Ridgeline
 
         void Awake()
         {
+            Ready = false;
             Id = LevelSession.Current;
             Theme = FindTheme(Id.isTestTrack ? ThemeId.Forest : Id.theme);
             Data = Id.isTestTrack ? TestTrackLevel.Build() : LevelGenerator.Generate(Id);
@@ -55,6 +58,7 @@ namespace Ridgeline
             ApplyTheme(Theme);
             Build(Data);
             if (race != null) race.Configure(Id, Data);
+            Ready = true;
         }
 
         LevelTheme FindTheme(ThemeId id)

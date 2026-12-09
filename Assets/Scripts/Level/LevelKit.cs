@@ -42,6 +42,10 @@ namespace Ridgeline
             return hdMap.TryGetValue(m, out var h) ? h : m;
         }
 
+        [Header("Extra things to warm up at boot (truck, effects)")]
+        public GameObject[] warmupObjects;
+        public Material[] warmupMaterials;
+
         [Header("Gameplay prefabs")]
         public GameObject logPrefab;
         public GameObject checkpointPrefab;

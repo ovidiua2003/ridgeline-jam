@@ -99,6 +99,17 @@ MonoBehaviour:
   - {fileID: 2100000, guid: fe7d085e1e84b4a47abac353351dc912, type: 2}
   - {fileID: 2100000, guid: 905d43caab51dff4c90252e4c2568145, type: 2}
   - {fileID: 2100000, guid: 9ac6803ef9fe2f145a9c1a54185f2101, type: 2}
+  warmupObjects:
+  - {fileID: 919132149155446097, guid: 5f82362df52ae4348bf6edf54abf3686, type: 3}
+  warmupMaterials:
+  - {fileID: 2100000, guid: c4954b63a10a40e48b42628d6fb97af8, type: 2}
+  - {fileID: 2100000, guid: 768b2384a2d53df49be6371888480c16, type: 2}
+  - {fileID: 2100000, guid: 3de5ecf2dfccd85409476f402563f926, type: 2}
+  - {fileID: 2100000, guid: 5f54a7f34426a734caf9b61fa0cff9fe, type: 2}
+  - {fileID: 2100000, guid: b4dc2e532b8c330418b0c92d633d338b, type: 2}
+  - {fileID: 2100000, guid: dcb91dcb967a0a0429df0a96cd29be3d, type: 2}
+  - {fileID: 2100000, guid: f0227ccc754233e4486e11619a440414, type: 2}
+  - {fileID: 2100000, guid: ce2244c3a6cb1d34b91e4b0a86e2d138, type: 2}
   logPrefab: {fileID: 3331201160813105718, guid: fa3200e3bd78ff54596b89c22148aca6, type: 3}
   checkpointPrefab: {fileID: 2405981767116164822, guid: 175385e7a1795704f97d0cd710197a3f, type: 3}
   finishPrefab: {fileID: 4035798390078049986, guid: 081c4e45418a8284a8d57384e6502b40, type: 3}

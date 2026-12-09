@@ -38,7 +38,7 @@ namespace Ridgeline
         static void Play(LevelId id)
         {
             LevelSession.Current = id;
-            SceneManager.LoadScene("Game");
+            SceneLoader.Load("Game");
         }
 
         // ---------------------------------------------------------------- panels
@@ -46,8 +46,10 @@ namespace Ridgeline
         void BuildMain()
         {
             main = Ui.Panel(transform, "Main", 620f);
-            Ui.Label(main, "<b>RIDGELINE</b>", 84, color: Ui.Accent);
-            Ui.Label(main, "Haul the cargo. Land it clean.", 28, color: new Color(1f, 1f, 1f, 0.7f));
+            var logo = SceneLoader.LogoImage(main, 548f);
+            var le = logo.gameObject.AddComponent<LayoutElement>();
+            le.preferredHeight = 308f;
+            le.minHeight = 308f;
             Ui.Label(main, "Random level", 30);
             var themeRow = Ui.Row(main, 60f);
             var prev = Ui.Button(themeRow, "<", () => CycleTheme(-1), 60f, 30);
