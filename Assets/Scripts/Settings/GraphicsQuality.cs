@@ -40,6 +40,15 @@ namespace Ridgeline
         /// <summary>Real-time reflection probe that follows the truck.</summary>
         public static bool Reflections => Level >= GraphicsLevel.High;
 
+        /// <summary>Screen-space ambient occlusion (contact shadows).</summary>
+        public static bool AmbientOcclusion => Level >= GraphicsLevel.High;
+        /// <summary>Soft focus on the far background.</summary>
+        public static bool DepthOfField => Level >= GraphicsLevel.Ultra;
+        /// <summary>Motion blur at high speed.</summary>
+        public static bool MotionBlur => Level >= GraphicsLevel.Ultra;
+        /// <summary>Multiplier for dust, mud and spark particles.</summary>
+        public static float ParticleScale => Level == GraphicsLevel.Low ? 0.5f : Level == GraphicsLevel.Medium ? 0.8f : Level == GraphicsLevel.High ? 1f : 1.5f;
+
         public static void Cycle() => Level = (GraphicsLevel)(((int)Level + 1) % 4);
 
         public static string Label => $"Graphics:  <b>{Level}</b>";

@@ -33,7 +33,7 @@ MonoBehaviour:
   fogStart: 500
   fogEnd: 2000
   skybox: {fileID: 2100000, guid: 7b4886c915144ad44adfafc1371dc77e, type: 2}
-  postProfile: {fileID: 0}
+  postProfile: {fileID: 11400000, guid: 1bab747ff43a68048bab0fa6db702205, type: 2}
   gravityScale: 0.45
   dustColor: {r: 0.75, g: 0.75, b: 0.78, a: 0.6}
   slipperyDustColor: {r: 0.85, g: 0.85, b: 0.88, a: 0.7}

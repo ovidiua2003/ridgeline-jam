@@ -49,6 +49,7 @@ namespace Ridgeline.EditorTools
 
             foreach (var f in new[] { "Materials", "Physics", "Scenes", "Prefabs", "Level" }) EnsureFolder("Assets", f);
             CreateSharedAssets();
+            sAo = ConfigureAmbientOcclusion();
             var kit = BuildKit();
             BuildGameScene(kit);
             BuildMenuScene();
@@ -82,9 +83,11 @@ namespace Ridgeline.EditorTools
             mCrate = Mat("Crate_Wood", new Color(0.95f, 0.62f, 0.18f), 0.25f);   // bright so cargo reads at a glance
             mStrap = Mat("Crate_Strap", new Color(0.15f, 0.25f, 0.55f), 0.3f);
             mLog = Mat("Log", new Color(0.40f, 0.28f, 0.18f), 0.15f);
-            mPole = Mat("Pole", new Color(0.85f, 0.85f, 0.85f), 0.4f);
+            mPole = PatternMat("Pole_Stripes", 64, 128, (x, y) => (y / 64) % 2 == 0 ? new Color32(205, 32, 30, 255) : new Color32(238, 238, 238, 255),
+                new Vector2(1f, 5f), 0.45f);
             mFlag = Mat("Flag_Checkpoint", new Color(1f, 0.78f, 0.1f), 0.3f);
-            mFinish = Mat("Flag_Finish", new Color(0.95f, 0.95f, 0.95f), 0.3f);
+            mFinish = PatternMat("Finish_Checker", 128, 128, (x, y) => ((x / 64) + (y / 64)) % 2 == 0 ? new Color32(240, 240, 240, 255) : new Color32(22, 22, 24, 255),
+                new Vector2(8f, 1f), 0.3f);
 
             pGround = Phys("Ground", 1.0f, 0f);
             pMud = Phys("Mud", 0.35f, 0f);
@@ -226,6 +229,7 @@ namespace Ridgeline.EditorTools
             var cam = MakeCamera();
             var rig = cam.gameObject.AddComponent<CameraRig>();
             rig.target = truck;
+            AddGraphicsApplier(cam, truck, true);
             var camRot = Quaternion.Euler(rig.pitch, rig.yaw, 0f);
             var camFocus = (Vector3)(truck.transform.position) + (Vector3)rig.framingOffset;
             cam.transform.SetPositionAndRotation(camFocus - camRot * Vector3.forward * rig.baseDistance, camRot);
@@ -292,6 +296,7 @@ namespace Ridgeline.EditorTools
 
             var cam = MakeCamera();
             cam.transform.SetPositionAndRotation(new Vector3(8f, 6f, -14f), Quaternion.Euler(8f, 25f, 0f));
+            AddGraphicsApplier(cam, null, false);
 
             var canvasGO = new GameObject("Menu Canvas");
             var canvas = canvasGO.AddComponent<Canvas>();
@@ -487,6 +492,147 @@ namespace Ridgeline.EditorTools
             kit.flatMaterials = hdVariants.Keys.ToArray();
             kit.hdMaterials = kit.flatMaterials.Select(f => hdVariants[f]).ToArray();
         }
+
+        // ================= Lighting & post-processing quality =================
+
+        static T GetOrAdd<T>(VolumeProfile p) where T : VolumeComponent
+        {
+            if (!p.TryGet(out T c))
+            {
+                c = p.Add<T>(true);
+                c.hideFlags = HideFlags.HideInInspector | HideFlags.HideInHierarchy;
+                AssetDatabase.AddObjectToAsset(c, p);
+            }
+            c.active = true;
+            return c;
+        }
+
+        /// <summary>Per-theme post profile: the template's bloom/vignette/tonemapping plus colour grading.</summary>
+        static VolumeProfile ThemeProfile(ThemeId id, float exposure, float contrast, float saturation, float temperature, float tint,
+            Color? filter = null, float bloom = -1f, float bloomThreshold = 0.9f)
+        {
+            string path = $"{ThemeDir}/Post_{id}.asset";
+            if (AssetDatabase.LoadAssetAtPath<VolumeProfile>(path) == null)
+                AssetDatabase.CopyAsset("Assets/Settings/SampleSceneProfile.asset", path);
+            var p = AssetDatabase.LoadAssetAtPath<VolumeProfile>(path);
+            if (p == null) return null;
+
+            var ca = GetOrAdd<ColorAdjustments>(p);
+            ca.postExposure.Override(exposure);
+            ca.contrast.Override(contrast);
+            ca.saturation.Override(saturation);
+            ca.colorFilter.Override(filter ?? Color.white);
+            var wb = GetOrAdd<WhiteBalance>(p);
+            wb.temperature.Override(temperature);
+            wb.tint.Override(tint);
+            if (bloom >= 0f && p.TryGet(out Bloom b))
+            {
+                b.intensity.Override(bloom);
+                b.threshold.Override(bloomThreshold);
+            }
+            EditorUtility.SetDirty(p);
+            return p;
+        }
+
+        static VolumeProfile QualityProfile(string name)
+        {
+            string path = $"Assets/Level/Quality_{name}.asset";
+            var p = AssetDatabase.LoadAssetAtPath<VolumeProfile>(path);
+            if (p == null)
+            {
+                p = ScriptableObject.CreateInstance<VolumeProfile>();
+                AssetDatabase.CreateAsset(p, path);
+            }
+            return p;
+        }
+
+        static (Volume dof, Volume blur) BuildQualityVolumes()
+        {
+            var dofProfile = QualityProfile("DepthOfField");
+            var dof = GetOrAdd<DepthOfField>(dofProfile);
+            dof.mode.Override(DepthOfFieldMode.Gaussian);
+            dof.gaussianStart.Override(55f);    // the play area stays sharp
+            dof.gaussianEnd.Override(190f);     // far hills and mountains go soft
+            dof.gaussianMaxRadius.Override(1.2f);
+            dof.highQualitySampling.Override(true);
+            EditorUtility.SetDirty(dofProfile);
+
+            var blurProfile = QualityProfile("MotionBlur");
+            var mb = GetOrAdd<MotionBlur>(blurProfile);
+            mb.intensity.Override(0.35f);
+            mb.quality.Override(MotionBlurQuality.Medium);
+            mb.clamp.Override(0.05f);
+            EditorUtility.SetDirty(blurProfile);
+
+            Volume Make(string name, VolumeProfile prof, float priority)
+            {
+                var v = new GameObject(name).AddComponent<Volume>();
+                v.isGlobal = true;
+                v.priority = priority;
+                v.sharedProfile = prof;
+                v.weight = 0f;
+                return v;
+            }
+            return (Make("Depth Of Field Volume", dofProfile, 5f), Make("Motion Blur Volume", blurProfile, 6f));
+        }
+
+        /// <summary>Finds (or adds) the renderer's ambient occlusion feature and tunes it for this game's scale.</summary>
+        static ScriptableRendererFeature ConfigureAmbientOcclusion()
+        {
+            var data = AssetDatabase.LoadAssetAtPath<ScriptableRendererData>("Assets/Settings/PC_Renderer.asset");
+            if (data == null) { Debug.LogWarning("[Ridgeline] PC_Renderer.asset not found; ambient occlusion not configured."); return null; }
+
+            var ao = data.rendererFeatures.FirstOrDefault(f => f != null && f.GetType().Name == "ScreenSpaceAmbientOcclusion");
+            if (ao == null)
+            {
+                var type = typeof(UniversalRendererData).Assembly.GetType("UnityEngine.Rendering.Universal.ScreenSpaceAmbientOcclusion");
+                if (type == null) { Debug.LogWarning("[Ridgeline] SSAO feature type not found in this URP version."); return null; }
+                ao = (ScriptableRendererFeature)ScriptableObject.CreateInstance(type);
+                ao.name = "ScreenSpaceAmbientOcclusion";
+                AssetDatabase.AddObjectToAsset(ao, data);
+                AssetDatabase.TryGetGUIDAndLocalFileIdentifier(ao, out string _, out long localId);
+                var sd = new SerializedObject(data);
+                var features = sd.FindProperty("m_RendererFeatures");
+                var map = sd.FindProperty("m_RendererFeatureMap");
+                features.arraySize++;
+                features.GetArrayElementAtIndex(features.arraySize - 1).objectReferenceValue = ao;
+                if (map != null)
+                {
+                    map.arraySize++;
+                    map.GetArrayElementAtIndex(map.arraySize - 1).longValue = localId;
+                }
+                sd.ApplyModifiedPropertiesWithoutUndo();
+            }
+
+            var so = new SerializedObject(ao);
+            void SetFloat(string prop, float v) { var p = so.FindProperty("m_Settings." + prop); if (p != null) p.floatValue = v; }
+            SetFloat("Intensity", 0.9f);
+            SetFloat("Radius", 0.6f);
+            SetFloat("DirectLightingStrength", 0.35f);
+            SetFloat("Falloff", 60f);
+            so.ApplyModifiedPropertiesWithoutUndo();
+            ao.SetActive(true);
+            data.SetDirty();
+            EditorUtility.SetDirty(data);
+            return ao;
+        }
+
+        static void AddGraphicsApplier(Camera cam, TruckController truck, bool withVolumes)
+        {
+            var go = new GameObject("Graphics");
+            var g = go.AddComponent<GraphicsApplier>();
+            g.cam = cam;
+            g.truck = truck;
+            g.ambientOcclusion = sAo;
+            if (withVolumes)
+            {
+                var (dof, blur) = BuildQualityVolumes();
+                g.depthOfField = dof;
+                g.motionBlur = blur;
+            }
+        }
+
+        static ScriptableRendererFeature sAo;
 
         // ================= Themes =================
 
@@ -939,6 +1085,21 @@ namespace Ridgeline.EditorTools
                 };
                 themes.Add(t);
             }
+
+            // Colour grading per theme (exposure, contrast, saturation, temperature, tint[, filter][, bloom])
+            var grading = new Dictionary<ThemeId, System.Func<VolumeProfile>>
+            {
+                { ThemeId.Forest,   () => ThemeProfile(ThemeId.Forest,   0f,    8f,   8f,   5f,   0f) },
+                { ThemeId.Autumn,   () => ThemeProfile(ThemeId.Autumn,   0f,   10f,  12f,  18f,   0f, new Color(1f, 0.96f, 0.9f)) },
+                { ThemeId.DarkPine, () => ThemeProfile(ThemeId.DarkPine, 0f,   12f, -10f, -15f,   5f) },
+                { ThemeId.Desert,   () => ThemeProfile(ThemeId.Desert,   0.15f, 12f,  5f,  22f,   0f) },
+                { ThemeId.Snow,     () => ThemeProfile(ThemeId.Snow,     0.1f,  6f,  -8f, -20f,   0f) },
+                { ThemeId.City,     () => ThemeProfile(ThemeId.City,     0f,   10f, -12f,  -5f,   0f) },
+                { ThemeId.Neon,     () => ThemeProfile(ThemeId.Neon,     0f,   15f,  20f, -10f,  15f, null, 2.2f, 0.9f) },
+                { ThemeId.Moon,     () => ThemeProfile(ThemeId.Moon,     0f,   18f, -40f,  -5f,   0f) },
+                { ThemeId.Stunt,    () => ThemeProfile(ThemeId.Stunt,    0f,    8f,  22f,   0f,   0f) },
+            };
+            foreach (var t in themes) if (grading.TryGetValue(t.id, out var make)) t.postProfile = make();
 
             foreach (var t in themes)
             {
@@ -1618,6 +1779,36 @@ namespace Ridgeline.EditorTools
             m.SetColor("_BaseColor", color);
             m.SetFloat("_Smoothness", smoothness);
             m.SetFloat("_Metallic", metallic);
+            EditorUtility.SetDirty(m);
+            return m;
+        }
+
+        /// <summary>Lit material with a small generated pattern texture (checkers, stripes), tiled.</summary>
+        static Material PatternMat(string name, int w, int h, Func<int, int, Color32> pixel, Vector2 tiling, float smoothness)
+        {
+            if (!AssetDatabase.IsValidFolder("Assets/Textures")) AssetDatabase.CreateFolder("Assets", "Textures");
+            if (!AssetDatabase.IsValidFolder(TextureForge.Dir)) AssetDatabase.CreateFolder("Assets/Textures", "Generated");
+            string texPath = $"{TextureForge.Dir}/{name}.png";
+            if (!File.Exists(texPath))
+            {
+                var tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+                var px = new Color32[w * h];
+                for (int y = 0; y < h; y++)
+                    for (int x = 0; x < w; x++) px[y * w + x] = pixel(x, y);
+                tex.SetPixels32(px);
+                tex.Apply();
+                File.WriteAllBytes(texPath, tex.EncodeToPNG());
+                Object.DestroyImmediate(tex);
+                AssetDatabase.ImportAsset(texPath, ImportAssetOptions.ForceUpdate);
+                var ti = (TextureImporter)AssetImporter.GetAtPath(texPath);
+                ti.wrapMode = TextureWrapMode.Repeat;
+                ti.filterMode = FilterMode.Bilinear;
+                ti.anisoLevel = 4;
+                ti.SaveAndReimport();
+            }
+            var m = Mat(name, Color.white, smoothness);
+            m.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture2D>(texPath));
+            m.mainTextureScale = tiling;
             EditorUtility.SetDirty(m);
             return m;
         }

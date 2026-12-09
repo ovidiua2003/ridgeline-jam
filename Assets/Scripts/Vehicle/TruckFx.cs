@@ -64,7 +64,7 @@ namespace Ridgeline
                     float radius = w.TryGetComponent<CircleCollider2D>(out var cc) ? cc.radius : 0.5f;
                     float wheelSurfaceSpeed = Mathf.Abs(w.Body.angularVelocity) * Mathf.Deg2Rad * radius;
                     float slip = Mathf.Max(0f, wheelSurfaceSpeed - v.magnitude);
-                    rate = Mathf.Min(maxDustRate, v.magnitude * dustPerSpeed + slip * dustPerSlip);
+                    rate = Mathf.Min(maxDustRate, v.magnitude * dustPerSpeed + slip * dustPerSlip) * GraphicsQuality.ParticleScale;
                     if (mud) rate *= 1.4f;
                 }
 
@@ -79,7 +79,7 @@ namespace Ridgeline
         void OnLanded(LandingInfo info)
         {
             if (wheelDust == null) return;
-            int n = Mathf.RoundToInt(Mathf.Lerp(6f, landingBurstMax, Mathf.Clamp01(info.impactSpeed / landingFullImpact)));
+            int n = Mathf.RoundToInt(Mathf.Lerp(6f, landingBurstMax, Mathf.Clamp01(info.impactSpeed / landingFullImpact)) * GraphicsQuality.ParticleScale);
             foreach (var ps in wheelDust)
             {
                 if (ps == null) continue;
@@ -98,7 +98,7 @@ namespace Ridgeline
             lastSpark = Time.time;
             Vector2 p = c.GetContact(0).point;
             sparks.transform.position = new Vector3(p.x, p.y, sparkZ);
-            sparks.Emit(4);
+            sparks.Emit(Mathf.Max(1, Mathf.RoundToInt(4 * GraphicsQuality.ParticleScale)));
         }
     }
 }
