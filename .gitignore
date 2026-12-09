@@ -44,3 +44,4 @@ Desktop.ini
 
 # Raw downloaded sound packs (processed copies live in Assets/Audio)
 /SoundSources/
+/ArtSources/

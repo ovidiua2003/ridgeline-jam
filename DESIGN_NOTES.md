@@ -19,3 +19,7 @@
 ## Audio
 - `Assets/Audio`: impacts (wood, metal, landings, crate smash) come from **Kenney "Impact Sounds"** (CC0, kenney.nl), processed by `Tools/kenney_mix.py` from the raw pack in `SoundSources/` (not in git). Engine, tires, wind and chimes are synthesized by `Tools/make_sfx.py`.
 - The level builder loads every variation it finds by file-name prefix (`wood_log_hit_*`, `wood_knock_*`, `metal_hit_*`, `land_thump_*`), so you can add or replace files freely.
+
+## Art
+- Truck: Kenney **Car Kit** `truck` (green pickup, CC0) in `Assets/Art/Vehicles`. The builder scales it to a 2.35 m wheelbase, faces it +X, and moves its wheel meshes onto the physics wheels. Its collision boxes (chassis, hood, cab, tailgate) and bed/crate slots are in `RidgelineSceneBuilder.ModelSpec`. If the model is missing, the builder falls back to the box truck.
+- Scenery: Kenney **Nature Kit** (CC0) in `Assets/Art/Nature`: pines, rocks, bushes, stumps, grass and logs. The layout is seeded, so every rebuild gives the same scenery. The ground reaches back to z = 26 for the forest. A dirt or mud "road" strip runs where the truck drives. Raw packs are in `ArtSources/` (not in git).

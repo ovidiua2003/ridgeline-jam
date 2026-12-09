@@ -26,7 +26,9 @@ namespace Ridgeline
         public float crateBonusSeconds = 2f;
         [Tooltip("A crate outside the bed this long is lost for the run (it can bounce back in before that).")]
         public float cargoLostDelay = 1.25f;
-        [Tooltip("Crate lifted this high above the bed floor counts as 'at risk' (HUD warning).")]
+        [Tooltip("Area around the bed (truck-body local space) where a crate counts as aboard.")]
+        public Rect cargoArea = new Rect(-2.2f, -0.3f, 2.8f, 2.8f);
+        [Tooltip("Crate centre above this height (truck-body local) counts as 'at risk' (HUD warning).")]
         public float cargoRiskHeight = 1.0f;
         [Tooltip("Time scale and real-time duration of the slow-mo when a crate is lost.")]
         public float lostSlowMoScale = 0.35f;
@@ -164,7 +166,7 @@ namespace Ridgeline
         bool IsAboard(CargoCrate c)
         {
             Vector2 local = truck.transform.InverseTransformPoint(c.transform.position);
-            return local.x > -2.2f && local.x < 0.6f && local.y > -0.3f && local.y < 2.5f;
+            return cargoArea.Contains(local);
         }
 
         bool IsAtRisk(CargoCrate c)

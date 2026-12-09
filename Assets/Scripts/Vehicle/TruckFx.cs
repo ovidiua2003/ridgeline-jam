@@ -27,7 +27,7 @@ namespace Ridgeline
         [Header("Sparks")]
         public float sparkMinSpeed = 4f;
         [Tooltip("Sparks spawn on the camera side of the truck so they're visible.")]
-        public float sparkZ = -1.0f;
+        public float sparkZ = -1.25f;
 
         TruckController truck;
         float lastSpark;
@@ -61,7 +61,8 @@ namespace Ridgeline
                 float rate = 0f;
                 if (w.IsGrounded)
                 {
-                    float wheelSurfaceSpeed = Mathf.Abs(w.Body.angularVelocity) * Mathf.Deg2Rad * 0.5f;
+                    float radius = w.TryGetComponent<CircleCollider2D>(out var cc) ? cc.radius : 0.5f;
+                    float wheelSurfaceSpeed = Mathf.Abs(w.Body.angularVelocity) * Mathf.Deg2Rad * radius;
                     float slip = Mathf.Max(0f, wheelSurfaceSpeed - v.magnitude);
                     rate = Mathf.Min(maxDustRate, v.magnitude * dustPerSpeed + slip * dustPerSlip);
                     if (mud) rate *= 1.4f;

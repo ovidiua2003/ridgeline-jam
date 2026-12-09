@@ -49,7 +49,8 @@ namespace Ridgeline.EditorTools
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
             // ---------- Materials ----------
-            var mGround = Mat("Ground_Top", new Color(0.47f, 0.44f, 0.27f));
+            var mGround = Mat("Ground_Top", new Color(0.55f, 0.45f, 0.32f));   // dirt road
+            var mGrass = Mat("Grass_Top", new Color(0.34f, 0.46f, 0.23f));
             var mCliff = Mat("Ground_Cliff", new Color(0.38f, 0.31f, 0.25f));
             var mMud = Mat("Mud_Top", new Color(0.26f, 0.19f, 0.13f), 0.65f);
             var mHills = Mat("BG_Hills", new Color(0.36f, 0.42f, 0.30f));
@@ -109,16 +110,17 @@ namespace Ridgeline.EditorTools
 
             // ---------- Level ----------
             var level = new GameObject("Level").transform;
-            Strip("Ground A (start, hills, kicker)", level, Sample(TrackStart, GapSmallStart), mGround, mCliff, pGround);
-            Strip("Ground B (landing, bumps, logs)", level, Sample(GapSmallEnd, 185f), mGround, mCliff, pGround);
-            Strip("Mud climb", level, Sample(185f, 210f), mMud, mCliff, pMud);
-            Strip("Ground C (big climb, summit, kicker)", level, Sample(210f, RavineStart), mGround, mCliff, pGround);
-            Strip("Ground D (landing, finish)", level, Sample(RavineEnd, TrackEnd), mGround, mCliff, pGround);
+            Ground("Ground A (start, hills, kicker)", level, Sample(TrackStart, GapSmallStart), mGrass, mGround, mCliff, pGround);
+            Ground("Ground B (landing, bumps, logs)", level, Sample(GapSmallEnd, 185f), mGrass, mGround, mCliff, pGround);
+            Ground("Mud climb", level, Sample(185f, 210f), mGrass, mMud, mCliff, pMud);
+            Ground("Ground C (big climb, summit, kicker)", level, Sample(210f, RavineStart), mGrass, mGround, mCliff, pGround);
+            Ground("Ground D (landing, finish)", level, Sample(RavineEnd, TrackEnd), mGrass, mGround, mCliff, pGround);
+            BuildScenery();
 
             var bg = new GameObject("Background").transform;
             var hills = Strip("Hills", bg, Sample(-80f, 500f, 2f, x => 7f + 5f * Mathf.Sin(x / 23f) + 2.5f * Mathf.Sin(x / 7.3f + 1f)),
                 mHills, mHillsSide, null, false, 4f, -60f);
-            hills.transform.position = new Vector3(0f, -4f, 40f);
+            hills.transform.position = new Vector3(0f, -4f, 32f);
             var mountains = Strip("Mountains", bg, Sample(-250f, 700f, 3f, x => 28f + 16f * Mathf.Sin(x / 41f) + 6f * Mathf.Sin(x / 13f + 2f)),
                 mMountains, mMountains, null, false, 4f, -80f);
             mountains.transform.position = new Vector3(0f, -8f, 130f);
@@ -133,15 +135,15 @@ namespace Ridgeline.EditorTools
             Log(logs, new Vector2(172.33f, 0.88f), mLog, pWood);
 
             // ---------- Truck ----------
-            var truck = BuildTruck(new Vector2(0f, 1.6f), mPaint, mGlass, mTrim, mTire, mRim, mLight, pTire, pBody);
-            var crates = BuildCargo(truck.transform, mCrate, mStrap, pCrate);
+            var truck = BuildTruck(new Vector2(0f, 1.6f), out var spec, mPaint, mGlass, mTrim, mTire, mRim, mLight, pTire, pBody);
+            var crates = BuildCargo(truck.transform, spec, mCrate, mStrap, pCrate);
             AddTruckAudioAndFx(truck, mParticle);
 
             // ---------- Checkpoints & finish ----------
             var cps = new GameObject("Checkpoints").transform;
-            MakeCheckpoint(cps, 1, 40f, mPole, mFlag);
-            MakeCheckpoint(cps, 2, 165f, mPole, mFlag);
-            MakeCheckpoint(cps, 3, 256f, mPole, mFlag);
+            MakeCheckpoint(cps, 1, 40f, mPole, mFlag, truck.transform.position.y);
+            MakeCheckpoint(cps, 2, 165f, mPole, mFlag, truck.transform.position.y);
+            MakeCheckpoint(cps, 3, 256f, mPole, mFlag, truck.transform.position.y);
             MakeFinish(FinishX, mPole, mFinish);
 
             // ---------- Camera ----------
@@ -169,6 +171,8 @@ namespace Ridgeline.EditorTools
             race.cameraRig = rig;
             race.hud = hud;
             race.crates = crates;
+            race.cargoArea = spec.cargoArea;
+            race.cargoRiskHeight = spec.bedFloorY + spec.crateSize * 0.5f + 0.5f;
             race.checkpointClip = Clip("chime_checkpoint");
             race.cleanLandingClip = Clip("chime_clean");
             race.flipClip = Clip("chime_flip");
@@ -261,13 +265,128 @@ namespace Ridgeline.EditorTools
             var cc = go.AddComponent<CircleCollider2D>();
             cc.radius = 0.3f;
             cc.sharedMaterial = phys;
-            Cyl("Visual", go.transform, Vector3.zero, new Vector3(90f, 0f, 0f), new Vector3(0.6f, 1.5f, 0.6f), mat);
+            if (!LogVisual(go.transform))
+                Cyl("Visual", go.transform, Vector3.zero, new Vector3(90f, 0f, 0f), new Vector3(0.6f, 1.5f, 0.6f), mat);
             var snd = go.AddComponent<ImpactSound>();
             snd.clips = sLogHits;
             snd.minSpeed = 0.8f;
             snd.fullVolumeSpeed = 7f;
             snd.volume = 0.9f;
             snd.pitchRange = new Vector2(0.85f, 1.1f);
+        }
+
+
+        // ================= Ground & scenery =================
+
+        const string NatureDir = "Assets/Art/Nature";
+        const float GroundBackZ = 26f, GroundFrontZ = -3f;
+
+        /// <summary>Drivable ground (grass on top, reaching back for scenery) plus a dirt/mud road overlay where the truck drives.</summary>
+        static void Ground(string name, Transform parent, List<Vector2> pts, Material grass, Material road, Material cliff, PhysicsMaterial2D phys)
+        {
+            var g = Strip(name, parent, pts, grass, cliff, phys, true, GroundBackZ - GroundFrontZ, -25f);
+            g.transform.position = new Vector3(0f, 0f, (GroundBackZ + GroundFrontZ) * 0.5f);
+            var r = Strip(name + " (road)", g.transform, new List<Vector2>(pts), road, road, null, false, 3.6f, -1.5f);
+            r.transform.position = new Vector3(0f, 0.03f, 0f);
+            r.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
+        }
+
+        static GameObject NatureProp(string name) => AssetDatabase.LoadAssetAtPath<GameObject>($"{NatureDir}/{name}.fbx");
+
+        static GameObject[] NatureProps(params string[] names)
+        {
+            var list = new List<GameObject>();
+            foreach (var n in names) { var p = NatureProp(n); if (p != null) list.Add(p); }
+            return list.ToArray();
+        }
+
+        static UnityEngine.Bounds PropBounds(GameObject go)
+        {
+            var rs = go.GetComponentsInChildren<Renderer>();
+            if (rs.Length == 0) return new UnityEngine.Bounds(go.transform.position, Vector3.zero);
+            var b = rs[0].bounds;
+            foreach (var r in rs) b.Encapsulate(r.bounds);
+            return b;
+        }
+
+        /// <summary>Places a model with its base on pos.y, scaled to the given height, yawed, colliders stripped, marked static.</summary>
+        static GameObject PlaceProp(GameObject prefab, Transform parent, Vector3 pos, float height, float yaw)
+        {
+            var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab, parent);
+            go.transform.SetPositionAndRotation(pos, Quaternion.Euler(0f, yaw, 0f));
+            var b = PropBounds(go);
+            if (b.size.y > 0.001f) go.transform.localScale *= height / b.size.y;
+            b = PropBounds(go);
+            go.transform.position += Vector3.up * (pos.y - b.min.y);
+            foreach (var c in go.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(c);
+            foreach (var t in go.GetComponentsInChildren<Transform>(true))
+                GameObjectUtility.SetStaticEditorFlags(t.gameObject, StaticEditorFlags.BatchingStatic);
+            return go;
+        }
+
+        /// <summary>Kenney log model as the visual for a physics log (3 m long, 0.6 m thick, centred).</summary>
+        static bool LogVisual(Transform log)
+        {
+            var prefab = NatureProp("log");
+            if (prefab == null) return false;
+            var v = (GameObject)PrefabUtility.InstantiatePrefab(prefab, log);
+            v.name = "Visual";
+            v.transform.localPosition = Vector3.zero;
+            v.transform.localRotation = Quaternion.identity;
+            var b = PropBounds(v);
+            if (b.size.x > b.size.z) { v.transform.localRotation = Quaternion.Euler(0f, 90f, 0f); b = PropBounds(v); }
+            v.transform.localScale = new Vector3(0.6f / Mathf.Max(0.01f, b.size.x), 0.6f / Mathf.Max(0.01f, b.size.y), 3f / Mathf.Max(0.01f, b.size.z));
+            if (Mathf.Abs(v.transform.localEulerAngles.y - 90f) < 1f)
+                v.transform.localScale = new Vector3(v.transform.localScale.z, v.transform.localScale.y, v.transform.localScale.x);
+            b = PropBounds(v);
+            v.transform.position -= b.center - log.position;
+            foreach (var c in v.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(c);
+            return true;
+        }
+
+        static void BuildScenery()
+        {
+            var trees = NatureProps("tree_pineTallA", "tree_pineTallB", "tree_pineTallC", "tree_pineTallD", "tree_pineDefaultA",
+                "tree_pineDefaultB", "tree_pineRoundA", "tree_pineRoundB", "tree_pineRoundC", "tree_detailed", "tree_oak", "tree_default", "tree_fat");
+            var rocksBig = NatureProps("rock_largeA", "rock_largeB", "rock_largeC", "rock_largeD", "rock_largeE", "rock_largeF");
+            var rocksTall = NatureProps("rock_tallA", "rock_tallB", "rock_tallC", "rock_tallD", "rock_tallE");
+            var bushes = NatureProps("plant_bush", "plant_bushLarge", "plant_bushDetailed");
+            var small = NatureProps("rock_smallA", "rock_smallB", "rock_smallC", "rock_smallD", "rock_smallE", "rock_smallF",
+                "stump_round", "stump_old", "plant_bush", "grass_large");
+            var low = NatureProps("grass", "grass_large", "rock_smallA", "rock_smallC", "rock_smallE");
+            if (trees.Length == 0) { Debug.LogWarning("[Ridgeline] No nature models in " + NatureDir + "; skipping scenery."); return; }
+
+            var root = new GameObject("Scenery").transform;
+            var rnd = new System.Random(20261209); // fixed seed: same layout every rebuild
+            float R(float a, float b) => a + (float)rnd.NextDouble() * (b - a);
+            GameObject Pick(GameObject[] arr) => arr.Length > 0 ? arr[rnd.Next(arr.Length)] : null;
+            bool Solid(float x) => x > TrackStart + 1f && x < TrackEnd - 1f && !float.IsNaN(H(x - 1.5f)) && !float.IsNaN(H(x + 1.5f));
+            void Put(GameObject[] set, float x, float z, float h, float sink)
+            {
+                var p = Pick(set);
+                if (p != null) PlaceProp(p, root, new Vector3(x, H(x) - sink, z), h, R(0f, 360f));
+            }
+
+            // Forest and boulders behind the track
+            for (float x = TrackStart + 2f; x < TrackEnd - 2f; x += R(1.2f, 3f))
+            {
+                if (!Solid(x)) continue;
+                float z = R(5.5f, GroundBackZ - 1.5f);
+                double p = rnd.NextDouble();
+                if (p < 0.62) Put(trees, x, z, R(6f, 12f) * (z > 15f ? 1.15f : 1f), 0.25f);
+                else if (p < 0.80) Put(rocksBig, x, z, R(1.2f, 2.8f), 0.3f);
+                else if (p < 0.88) Put(rocksTall, x, z, R(2f, 4.5f), 0.3f);
+                else Put(bushes, x, z, R(0.8f, 1.6f), 0.1f);
+            }
+            // Small stuff just behind the road
+            for (float x = TrackStart + 2f; x < TrackEnd - 2f; x += R(1.5f, 4f))
+                if (Solid(x)) Put(small, x, R(3.4f, 5.2f), R(0.3f, 0.9f), 0.1f);
+            // Low grass and pebbles on the near edge (kept low so they never hide the truck)
+            for (float x = TrackStart + 2f; x < TrackEnd - 2f; x += R(2f, 5f))
+                if (Solid(x)) Put(low, x, R(-2.85f, -2.3f), R(0.2f, 0.45f), 0.05f);
+
+            var stack = NatureProp("log_stack");
+            if (stack != null) PlaceProp(stack, root, new Vector3(177f, H(177f), 4.3f), 1.3f, 12f);
         }
 
         // ================= Audio & effects =================
@@ -467,10 +586,108 @@ namespace Ridgeline.EditorTools
 
         // ================= Truck =================
 
-        static TruckController BuildTruck(Vector2 start, Material paint, Material glass, Material trim, Material tire,
-            Material rim, Material headlight, PhysicsMaterial2D tirePhys, PhysicsMaterial2D bodyPhys)
+        const string TruckModelPath = "Assets/Art/Vehicles/truck.fbx";
+
+        /// <summary>Physics layout of the truck (body-local metres). The model spec matches Kenney's pickup scaled to this wheelbase.</summary>
+        class TruckSpec
+        {
+            public float halfWheelbase, wheelY, wheelRadius, bedFloorY, crateSize;
+            public float modelWheelY;          // where the model's own wheels sit relative to its body
+            public float wheelScale = 1f;      // bigger off-road tyres
+            public (Vector2 size, Vector2 offset)[] colliders;
+            public float[] crateSlotsX;
+            public Rect cargoArea;
+        }
+
+        static readonly TruckSpec ModelSpec = new TruckSpec
+        {
+            // Lift kit: physics wheels 0.34 m lower than the model's stock wheels, tyres 20% bigger -> ~0.7 m clearance.
+            halfWheelbase = 1.175f, wheelY = -0.85f, modelWheelY = -0.51f, wheelScale = 1.2f,
+            wheelRadius = 0.52f, bedFloorY = -0.22f, crateSize = 0.48f,
+            colliders = new[]
+            {
+                (new Vector2(4.28f, 0.43f), new Vector2(-0.11f, -0.435f)), // chassis + bed floor
+                (new Vector2(1.45f, 0.44f), new Vector2(1.305f, 0f)),      // hood
+                (new Vector2(1.015f, 1.16f), new Vector2(0.07f, 0.36f)),   // cab
+                (new Vector2(0.15f, 0.57f), new Vector2(-2.17f, 0.065f)),  // tailgate (a bit taller than it looks)
+            },
+            crateSlotsX = new[] { -1.83f, -1.30f, -0.77f },
+            cargoArea = new Rect(-2.6f, -0.45f, 2.8f, 2.9f),
+        };
+
+        static readonly TruckSpec BoxSpec = new TruckSpec
+        {
+            halfWheelbase = 1.15f, wheelY = -0.55f, modelWheelY = -0.55f, wheelRadius = 0.5f, bedFloorY = 0.25f, crateSize = 0.55f,
+            colliders = new[]
+            {
+                (new Vector2(3.4f, 0.5f), Vector2.zero),
+                (new Vector2(1.2f, 0.9f), new Vector2(1.0f, 0.7f)),
+                (new Vector2(0.12f, 0.5f), new Vector2(-1.64f, 0.5f)),
+            },
+            crateSlotsX = new[] { -1.25f, -0.65f, -0.05f },
+            cargoArea = new Rect(-2.2f, -0.3f, 2.8f, 2.8f),
+        };
+
+        class TruckModel
+        {
+            public GameObject root;
+            public Transform body;
+            public readonly List<Transform> front = new List<Transform>(), back = new List<Transform>();
+            public float wheelRadius;
+        }
+
+        static Vector3 Avg(List<Transform> ts)
+        {
+            var v = Vector3.zero;
+            foreach (var t in ts) v += t.position;
+            return v / ts.Count;
+        }
+
+        /// <summary>Instantiates the pickup model, turns it to face +X and scales it to the wheelbase. Null if missing.</summary>
+        static TruckModel PrepareTruckModel(float wheelbase)
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(TruckModelPath);
+            if (prefab == null) { Debug.LogWarning("[Ridgeline] " + TruckModelPath + " not found; using the box truck."); return null; }
+
+            var go = Object.Instantiate(prefab);
+            go.name = "Truck Model";
+            go.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+            go.transform.localScale = Vector3.one;
+
+            var m = new TruckModel { root = go };
+            foreach (var t in go.GetComponentsInChildren<Transform>(true))
+            {
+                string n = t.name.ToLowerInvariant();
+                if (n == "body") m.body = t;
+                else if (n.StartsWith("wheel-front")) m.front.Add(t);
+                else if (n.StartsWith("wheel-back")) m.back.Add(t);
+            }
+            if (m.body == null || m.front.Count == 0 || m.back.Count == 0)
+            {
+                Debug.LogWarning("[Ridgeline] Truck model is missing body/wheel parts; using the box truck.");
+                Object.DestroyImmediate(go);
+                return null;
+            }
+
+            Vector3 fwd = Avg(m.front) - Avg(m.back);
+            fwd.y = 0f;
+            go.transform.rotation = Quaternion.AngleAxis(Vector3.SignedAngle(fwd, Vector3.right, Vector3.up), Vector3.up);
+            go.transform.localScale = Vector3.one * (wheelbase / fwd.magnitude);
+
+            var wr = m.front[0].GetComponentInChildren<Renderer>();
+            m.wheelRadius = wr != null ? wr.bounds.extents.y : 0.45f;
+            foreach (var c in go.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(c);
+            return m;
+        }
+
+        static TruckController BuildTruck(Vector2 start, out TruckSpec spec, Material paint, Material glass, Material trim,
+            Material tire, Material rim, Material headlight, PhysicsMaterial2D tirePhys, PhysicsMaterial2D bodyPhys)
         {
             var root = new GameObject("Truck").transform;
+            var model = PrepareTruckModel(ModelSpec.halfWheelbase * 2f);
+            spec = model != null ? ModelSpec : BoxSpec;
+            float radius = model != null ? model.wheelRadius * spec.wheelScale : spec.wheelRadius;
+            start.y = Mathf.Max(start.y, -spec.wheelY + radius + 0.2f); // spawn just above the ground
 
             var body = new GameObject("Body");
             body.transform.SetParent(root, false);
@@ -481,17 +698,58 @@ namespace Ridgeline.EditorTools
             rb.angularDamping = 0.3f;
             rb.interpolation = RigidbodyInterpolation2D.Interpolate;
             rb.collisionDetectionMode = CollisionDetectionMode2D.Continuous;
+            foreach (var (size, offset) in spec.colliders) AddBox2D(body, size, offset, bodyPhys);
 
-            AddBox2D(body, new Vector2(3.4f, 0.5f), Vector2.zero, bodyPhys);              // chassis + bed floor
-            AddBox2D(body, new Vector2(1.2f, 0.9f), new Vector2(1.0f, 0.7f), bodyPhys);    // cab
-            AddBox2D(body, new Vector2(0.12f, 0.5f), new Vector2(-1.64f, 0.5f), bodyPhys);   // tailgate (collider a bit taller than it looks)
+            var rear = BuildWheel(root, body, "Wheel Rear", start, -spec.halfWheelbase, spec.wheelY, radius, tirePhys);
+            var front = BuildWheel(root, body, "Wheel Front", start, spec.halfWheelbase, spec.wheelY, radius, tirePhys);
 
-            var t = body.transform;
+            if (model != null)
+            {
+                // Line the model's wheels up with the physics wheels, then hand its parts to the physics objects.
+                Vector3 mid = (Avg(model.front) + Avg(model.back)) * 0.5f;
+                Vector3 target = new Vector3(start.x, start.y + spec.modelWheelY, 0f);
+                model.root.transform.position += target - mid;
+                model.body.SetParent(body.transform, true);
+                foreach (var w in model.back) AttachWheel(w, rear.transform, spec.wheelScale);
+                foreach (var w in model.front) AttachWheel(w, front.transform, spec.wheelScale);
+                Object.DestroyImmediate(model.root);
+
+                var b = model.body.GetComponentInChildren<Renderer>().bounds;
+                Debug.Log($"[Ridgeline] Truck model placed. Body bounds (local): {b.min - body.transform.position} .. {b.max - body.transform.position}, wheel radius {radius:0.000}");
+            }
+            else
+            {
+                BoxTruckVisuals(body.transform, paint, glass, trim, headlight);
+                BoxWheelVisuals(rear.transform, tire, rim);
+                BoxWheelVisuals(front.transform, tire, rim);
+            }
+
+            var tc = body.AddComponent<TruckController>();
+            tc.wheels = new[] { rear, front };
+            tc.centerOfMass = new Vector2(0.1f, spec.wheelY + 0.1f); // stays just above the axles, even with the lift
+            // Keep the tuned feel when the wheel size changes: same top speed and same force at the tyre.
+            float k = radius / 0.5f;
+            tc.maxWheelSpeed = 21f / radius * Mathf.Rad2Deg;
+            tc.driveTorque *= k;
+            tc.brakeTorque *= k;
+            tc.engineBrakeTorque *= k;
+            return tc;
+        }
+
+        /// <summary>Moves a model wheel onto its physics wheel (centred on the axle) and enlarges it.</summary>
+        static void AttachWheel(Transform w, Transform physicsWheel, float scale)
+        {
+            w.SetParent(physicsWheel, true);
+            w.localPosition = new Vector3(0f, 0f, w.localPosition.z);
+            w.localScale *= scale;
+        }
+
+        static void BoxTruckVisuals(Transform t, Material paint, Material glass, Material trim, Material headlight)
+        {
             Box("Chassis", t, new Vector3(0f, 0f, 0f), new Vector3(3.4f, 0.5f, 1.7f), paint);
             Box("Cab", t, new Vector3(1.0f, 0.7f, 0f), new Vector3(1.2f, 0.9f, 1.6f), paint);
             Box("Windows", t, new Vector3(1.08f, 0.84f, 0f), new Vector3(0.85f, 0.42f, 1.64f), glass);
             Box("Windshield", t, new Vector3(1.58f, 0.82f, 0f), new Vector3(0.06f, 0.42f, 1.4f), glass);
-            // Low bed walls so the cargo stays visible from the chase camera.
             Box("Bed Side Near", t, new Vector3(-0.65f, 0.4f, -0.82f), new Vector3(2.1f, 0.3f, 0.08f), paint);
             Box("Bed Side Far", t, new Vector3(-0.65f, 0.4f, 0.82f), new Vector3(2.1f, 0.3f, 0.08f), paint);
             Box("Tailgate", t, new Vector3(-1.64f, 0.45f, 0f), new Vector3(0.12f, 0.4f, 1.7f), paint);
@@ -499,19 +757,22 @@ namespace Ridgeline.EditorTools
             Box("Bumper Rear", t, new Vector3(-1.74f, -0.08f, 0f), new Vector3(0.14f, 0.3f, 1.8f), trim);
             Box("Headlight Near", t, new Vector3(1.72f, 0.14f, -0.6f), new Vector3(0.06f, 0.14f, 0.3f), headlight);
             Box("Headlight Far", t, new Vector3(1.72f, 0.14f, 0.6f), new Vector3(0.06f, 0.14f, 0.3f), headlight);
-
-            var rear = BuildWheel(root, body, rb, "Wheel Rear", start, -1.15f, tire, rim, tirePhys);
-            var front = BuildWheel(root, body, rb, "Wheel Front", start, 1.15f, tire, rim, tirePhys);
-
-            var tc = body.AddComponent<TruckController>();
-            tc.wheels = new[] { rear, front };
-            return tc;
         }
 
-        static WheelContact BuildWheel(Transform root, GameObject body, Rigidbody2D bodyRb, string name, Vector2 start,
-            float x, Material tire, Material rim, PhysicsMaterial2D tirePhys)
+        static void BoxWheelVisuals(Transform wheel, Material tire, Material rim)
         {
-            const float y = -0.55f, radius = 0.5f;
+            foreach (float z in new[] { -0.75f, 0.75f })
+            {
+                float outward = Mathf.Sign(z);
+                Cyl("Tire", wheel, new Vector3(0f, 0f, z), new Vector3(90f, 0f, 0f), new Vector3(1f, 0.17f, 1f), tire);
+                Cyl("Rim", wheel, new Vector3(0f, 0f, z + outward * 0.03f), new Vector3(90f, 0f, 0f), new Vector3(0.58f, 0.16f, 0.58f), rim);
+                Box("Spoke", wheel, new Vector3(0f, 0f, z + outward * 0.2f), new Vector3(0.5f, 0.1f, 0.04f), rim);
+            }
+        }
+
+        static WheelContact BuildWheel(Transform root, GameObject body, string name, Vector2 start,
+            float x, float y, float radius, PhysicsMaterial2D tirePhys)
+        {
             var go = new GameObject(name);
             go.transform.SetParent(root, false);
             go.transform.position = start + new Vector2(x, y);
@@ -525,14 +786,6 @@ namespace Ridgeline.EditorTools
             cc.radius = radius;
             cc.sharedMaterial = tirePhys;
 
-            foreach (float z in new[] { -0.75f, 0.75f })
-            {
-                float outward = Mathf.Sign(z);
-                Cyl("Tire", go.transform, new Vector3(0f, 0f, z), new Vector3(90f, 0f, 0f), new Vector3(1f, 0.17f, 1f), tire);
-                Cyl("Rim", go.transform, new Vector3(0f, 0f, z + outward * 0.03f), new Vector3(90f, 0f, 0f), new Vector3(0.58f, 0.16f, 0.58f), rim);
-                Box("Spoke", go.transform, new Vector3(0f, 0f, z + outward * 0.2f), new Vector3(0.5f, 0.1f, 0.04f), rim);
-            }
-
             var joint = body.AddComponent<WheelJoint2D>();
             joint.connectedBody = rb;
             joint.autoConfigureConnectedAnchor = false;
@@ -545,17 +798,17 @@ namespace Ridgeline.EditorTools
             return go.AddComponent<WheelContact>();
         }
 
-        static CargoCrate[] BuildCargo(Transform truckBody, Material mat, Material strap, PhysicsMaterial2D phys)
+        static CargoCrate[] BuildCargo(Transform truckBody, TruckSpec spec, Material mat, Material strap, PhysicsMaterial2D phys)
         {
-            const float size = 0.55f;
+            float size = spec.crateSize;
             var root = new GameObject("Cargo").transform;
-            float[] xs = { -1.25f, -0.65f, -0.05f };
+            float[] xs = spec.crateSlotsX;
             var list = new List<CargoCrate>();
             for (int i = 0; i < xs.Length; i++)
             {
                 var go = new GameObject($"Crate {i + 1}");
                 go.transform.SetParent(root, false);
-                go.transform.position = (Vector2)truckBody.position + new Vector2(xs[i], 0.25f + size * 0.5f + 0.01f);
+                go.transform.position = (Vector2)truckBody.position + new Vector2(xs[i], spec.bedFloorY + size * 0.5f + 0.01f);
                 var rb = go.AddComponent<Rigidbody2D>();
                 rb.mass = 0.35f;
                 rb.gravityScale = 2.1f;      // a little heavier than the world so crates settle instead of floating out
@@ -582,7 +835,7 @@ namespace Ridgeline.EditorTools
 
         // ================= Checkpoints, finish =================
 
-        static void MakeCheckpoint(Transform parent, int order, float x, Material pole, Material flag)
+        static void MakeCheckpoint(Transform parent, int order, float x, Material pole, Material flag, float spawnHeight)
         {
             var go = new GameObject($"Checkpoint {order}");
             go.transform.SetParent(parent, false);
@@ -593,6 +846,7 @@ namespace Ridgeline.EditorTools
             bc.offset = new Vector2(0f, 6f);
             var cp = go.AddComponent<Checkpoint>();
             cp.order = order;
+            cp.spawnOffset = new Vector2(0f, spawnHeight);
             Cyl("Pole", go.transform, new Vector3(0f, 1.75f, 2.2f), Vector3.zero, new Vector3(0.12f, 1.75f, 0.12f), pole);
             var f = Box("Flag", go.transform, new Vector3(0.45f, 3.1f, 2.2f), new Vector3(0.8f, 0.5f, 0.04f), flag);
             cp.flag = f.GetComponent<Renderer>();
