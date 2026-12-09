@@ -175,6 +175,12 @@ namespace Ridgeline.EditorTools
             race.cargoLostClip = Clip("crate_smash");
             race.finishClip = Clip("finish_jingle");
 
+            var ghostGO = new GameObject("Ghost");
+            var ghost = ghostGO.AddComponent<GhostPlayer>();
+            ghost.ghostMaterial = GhostMat();
+            ghost.source = truck;
+            race.ghost = ghost;
+
             EditorSceneManager.SaveScene(scene, ScenePath);
             AddToBuildSettings(ScenePath);
             AssetDatabase.SaveAssets();
@@ -400,6 +406,38 @@ namespace Ridgeline.EditorTools
             return list.ToArray();
         }
 
+        static Material GhostMat()
+        {
+            const string path = MatDir + "/Ghost.mat";
+            var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (m == null)
+            {
+                // Unlit, alpha-blended: reads as a translucent "hologram" truck.
+                var shader = Shader.Find("Sprites/Default");
+                if (shader == null) throw new Exception("[Ridgeline] Shader 'Sprites/Default' not found.");
+                m = new Material(shader);
+                AssetDatabase.CreateAsset(m, path);
+            }
+            m.color = new Color(0.55f, 0.85f, 1f, 0.3f);
+            EditorUtility.SetDirty(m);
+            return m;
+        }
+
+        [MenuItem("Ridgeline/Reset Best Times and Ghosts")]
+        public static void ResetBests()
+        {
+            if (!EditorUtility.DisplayDialog("Ridgeline", "Delete all saved best times and ghost runs?", "Delete", "Cancel")) return;
+            foreach (var s in EditorBuildSettings.scenes)
+            {
+                string scene = Path.GetFileNameWithoutExtension(s.path);
+                PlayerPrefs.DeleteKey("Ridgeline.Best." + scene);
+                string ghost = GhostData.PathFor(scene);
+                if (File.Exists(ghost)) File.Delete(ghost);
+            }
+            PlayerPrefs.Save();
+            Debug.Log("[Ridgeline] Best times and ghosts cleared.");
+        }
+
         static Material ParticleMat(string name)
         {
             string path = $"{MatDir}/{name}.mat";
@@ -593,7 +631,7 @@ namespace Ridgeline.EditorTools
             hud.popupText = MakeText(go.transform, "Popup", new Vector2(0.5f, 0.5f), new Vector2(0f, 220f), new Vector2(1400f, 120f), 72, TextAnchor.MiddleCenter, Color.white);
             hud.centerText = MakeText(go.transform, "Center", new Vector2(0.5f, 0.5f), new Vector2(0f, -20f), new Vector2(1200f, 560f), 48, TextAnchor.MiddleCenter, Color.white);
             MakeText(go.transform, "Controls", new Vector2(0.5f, 0f), new Vector2(0f, 24f), new Vector2(1800f, 50f), 24, TextAnchor.LowerCenter, new Color(1f, 1f, 1f, 0.75f))
-                .text = "W / ↑ / RT: gas      S / ↓ / LT: brake & reverse      A D / ← → / stick: tilt back & forward      Backspace / Y: checkpoint      R / Start: restart";
+                .text = "W / ↑ / RT: gas     S / ↓ / LT: brake & reverse     A D / ← → / stick: tilt     Backspace / Y: checkpoint     R / Start: restart     G / Back: ghost";
             hud.popupText.enabled = false;
             return hud;
         }

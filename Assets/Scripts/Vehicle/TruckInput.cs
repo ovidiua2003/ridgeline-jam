@@ -75,6 +75,17 @@ namespace Ridgeline
             }
         }
 
+        /// <summary>G or gamepad Back/Select: show or hide the ghost.</summary>
+        public static bool GhostTogglePressed
+        {
+            get
+            {
+                var k = Keyboard.current;
+                var g = Gamepad.current;
+                return (k != null && k.gKey.wasPressedThisFrame) || (g != null && g.selectButton.wasPressedThisFrame);
+            }
+        }
+
         /// <summary>Backspace or gamepad Y/Triangle: back to the last checkpoint.</summary>
         public static bool RespawnPressed
         {

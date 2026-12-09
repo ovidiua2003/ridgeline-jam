@@ -37,6 +37,11 @@ namespace Ridgeline
         public float silverTime = 55f;
         public float bronzeTime = 70f;
 
+        [Header("Ghost")]
+        public GhostPlayer ghost;
+        [Tooltip("Ghost recording samples per second.")]
+        public float ghostSampleRate = 30f;
+
         [Header("Big jump slow-mo")]
         [Range(0.1f, 1f)] public float apexSlowMoScale = 0.4f;
         public float apexSlowMoDuration = 0.55f;
@@ -66,6 +71,10 @@ namespace Ridgeline
         static readonly Color Grey = new Color(0.85f, 0.85f, 0.85f);
 
         string BestKey => "Ridgeline.Best." + SceneManager.GetActiveScene().name;
+        string GhostPath => GhostData.PathFor(SceneManager.GetActiveScene().name);
+
+        GhostRecorder recorder;
+        GhostData bestGhost;
 
         void Awake()
         {
@@ -84,6 +93,15 @@ namespace Ridgeline
             truck.FlipCompleted += OnFlip;
             truck.Crashed += Respawn;
             truck.Apex += OnApex;
+
+            recorder = new GhostRecorder(truck, 1f / Mathf.Max(1f, ghostSampleRate));
+            bestGhost = GhostData.Load(GhostPath);
+            if (ghost != null)
+            {
+                ghost.source = truck;
+                ghost.Build();
+                ghost.Load(bestGhost);
+            }
 
             hud.ShowCenter(
                 "<b>Deliver the cargo</b>\n" +
@@ -111,13 +129,24 @@ namespace Ridgeline
             if (CurrentState == State.Finished) return;
 
             if (TruckInput.RespawnPressed) Respawn();
+            if (TruckInput.GhostTogglePressed && ghost != null)
+            {
+                ghost.ToggleVisible();
+                hud.Popup(ghost.HasGhost ? (ghost.IsShown ? "Ghost on" : "Ghost off") : "No ghost yet: finish a run", Grey);
+            }
 
             if (CurrentState == State.Ready && TruckInput.Throttle > 0.1f)
             {
                 CurrentState = State.Running;
                 hud.HideCenter();
+                recorder.Begin();
             }
-            if (CurrentState == State.Running) RaceTime += Time.deltaTime;
+            if (CurrentState == State.Running)
+            {
+                RaceTime += Time.deltaTime;
+                recorder.Sample(RaceTime);
+                if (ghost != null) ghost.SetTime(RaceTime);
+            }
 
             if (truck.Body.position.y < killY) Respawn();
             CheckCargo();
@@ -222,7 +251,15 @@ namespace Ridgeline
             if (CurrentState == State.Finished) return false;
             if (lastCheckpoint != null && cp.order <= lastCheckpoint.order) return false;
             lastCheckpoint = cp;
-            hud.Popup("Checkpoint", Yellow);
+            recorder?.Split(cp.order, RaceTime);
+
+            float ghostSplit = bestGhost != null ? bestGhost.SplitFor(cp.order) : -1f;
+            if (ghostSplit >= 0f)
+            {
+                float d = RaceTime - ghostSplit;
+                hud.Popup($"Checkpoint   {(d <= 0f ? "-" : "+")}{Mathf.Abs(d):0.00}s", d <= 0f ? Green : Red);
+            }
+            else hud.Popup("Checkpoint", Yellow);
             SfxPlayer.Play(checkpointClip, 0.7f);
             return true;
         }
@@ -264,11 +301,17 @@ namespace Ridgeline
 
             float best = PlayerPrefs.GetFloat(BestKey, float.MaxValue);
             bool newBest = final < best;
+            var run = recorder?.Finish(final);
             if (newBest)
             {
                 best = final;
                 PlayerPrefs.SetFloat(BestKey, best);
                 PlayerPrefs.Save();
+                if (run != null)
+                {
+                    try { run.Save(GhostPath); }
+                    catch (System.Exception e) { Debug.LogWarning("[Ridgeline] Could not save ghost: " + e.Message); }
+                }
             }
 
             hud.ShowCenter(
