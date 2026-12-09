@@ -66,7 +66,11 @@ namespace Ridgeline
             saveResults = Ui.Button(row2, "Save level", ToggleSave);
             copyResults = Ui.Button(row2, "Copy code", () => Copy(copyResults));
             Ui.Button(row2, "Main menu", ToMenu);
-            resultsPanel.anchoredPosition = new Vector2(0f, -40f);
+            // Results sit on the right; the finish camera frames the truck on the left.
+            resultsPanel.anchorMin = resultsPanel.anchorMax = new Vector2(1f, 0.5f);
+            resultsPanel.pivot = new Vector2(1f, 0.5f);
+            resultsPanel.sizeDelta = new Vector2(680f, resultsPanel.sizeDelta.y);
+            resultsPanel.anchoredPosition = new Vector2(-50f, -20f);
         }
 
         // ---------------------------------------------------------------- actions

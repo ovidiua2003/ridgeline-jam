@@ -35,6 +35,10 @@ namespace Ridgeline
         public float lostSlowMoScale = 0.35f;
         public float lostSlowMoDuration = 0.45f;
 
+        [Header("Repairs")]
+        [Tooltip("Seconds added when a respawn repairs a damaged truck: Easy, Medium, Hard.")]
+        public Vector3 repairPenalty = new Vector3(5f, 5f, 10f);
+
         [Header("Medals (final time in seconds)")]
         public float goldTime = 45f;
         public float silverTime = 55f;
@@ -98,7 +102,7 @@ namespace Ridgeline
         GhostRecorder recorder;
         GhostData bestGhost;
         TruckDamage damage;
-        float checkpointHealth = 100f;
+        float repairedPenalty;
 
         void Awake()
         {
@@ -218,7 +222,7 @@ namespace Ridgeline
             if (cameraRig) cameraRig.Shake(0.9f);
             SlowMo(0.4f, 0.6f);
             hud.Popup("Truck destroyed!", Red);
-            hud.ShowCenter("<b>TRUCK DESTROYED</b>\n<size=32>Backspace / Y: respawn at last checkpoint\nR: restart with a fresh truck</size>");
+            hud.ShowCenter("<b>TRUCK DESTROYED</b>\n<size=32>Backspace / Y: repair and respawn at last checkpoint (time penalty)\nR: restart the level</size>");
         }
 
         // ---------- Cargo ----------
@@ -314,7 +318,6 @@ namespace Ridgeline
             if (lastCheckpoint != null && cp.order <= lastCheckpoint.order) return false;
             lastCheckpoint = cp;
             recorder?.Split(cp.order, RaceTime);
-            if (damage != null) checkpointHealth = damage.Health;
 
             float ghostSplit = bestGhost != null ? bestGhost.SplitFor(cp.order) : -1f;
             if (ghostSplit >= 0f)
@@ -334,9 +337,19 @@ namespace Ridgeline
             truck.ResetTo(p);
             if (damage != null)
             {
+                repairedPenalty = 0f;
                 bool wasDestroyed = damage.Destroyed;
-                damage.Repair(lastCheckpoint != null ? checkpointHealth : 100f);
+                bool wasDamaged = wasDestroyed || damage.Health < 99.5f;
+                damage.Repair(100f); // always a fully repaired truck...
                 if (wasDestroyed) hud.HideCenter();
+                if (wasDamaged && CurrentState == State.Running)
+                {
+                    // ...but the repair costs time.
+                    var d = Id.isTestTrack ? Difficulty.Medium : Id.difficulty;
+                    float penalty = d == Difficulty.Hard ? repairPenalty.z : d == Difficulty.Easy ? repairPenalty.x : repairPenalty.y;
+                    RaceTime += penalty;
+                    repairedPenalty = penalty;
+                }
             }
 
             for (int i = 0; i < crates.Length; i++)
@@ -348,7 +361,8 @@ namespace Ridgeline
             }
 
             if (cameraRig) cameraRig.SnapToTarget();
-            hud.Popup("Respawn", Grey);
+            if (repairedPenalty > 0f) hud.Popup($"Truck repaired   +{repairedPenalty:0}s", Orange);
+            else hud.Popup("Respawn", Grey);
         }
 
         public void Finish()
@@ -357,6 +371,7 @@ namespace Ridgeline
             if (damage != null && damage.Destroyed) return; // a rolling wreck doesn't count
             CurrentState = State.Finished;
             truck.ControlsEnabled = false;
+            if (cameraRig) cameraRig.StartCinematic();
             SfxPlayer.Play(finishClip, 0.9f);
 
             int aboard = CratesAboard();

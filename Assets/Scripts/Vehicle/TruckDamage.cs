@@ -31,7 +31,9 @@ namespace Ridgeline
         [Tooltip("Health lost per m/s of body impact speed above the safe limit.")]
         public float bodyDamage = 5f;
         [Tooltip("Clean landings take this fraction of the damage.")]
-        [Range(0f, 1f)] public float cleanLandingFactor = 0.5f;
+        [Range(0f, 1f)] public float cleanLandingFactor = 0f;
+        [Tooltip("Body hits this soon after being airborne wait for the landing verdict: a clean landing cancels them.")]
+        public float landingGrace = 0.4f;
         [Tooltip("Ignore further body hits this soon after one (s).")]
         public float hitCooldown = 0.25f;
 
@@ -61,6 +63,10 @@ namespace Ridgeline
 
         Profile profile;
         float lastHit = -10f;
+        float lastAirborne = -10f;
+        // Body hits around a touchdown, held until we know whether the landing was clean.
+        float pendingAmount, pendingSince;
+        Vector3 pendingPoint, pendingDir;
         Mesh dentMesh;
         Vector3[] baseVerts, verts;
         float[] dentDepth;
@@ -82,6 +88,12 @@ namespace Ridgeline
 
         void OnLanded(LandingInfo info)
         {
+            if (info.clean)
+            {
+                pendingAmount = 0f; // a clean landing forgives the chassis touching down
+                return;
+            }
+            FlushPending();
             float over = info.impactSpeed - profile.landingSafe;
             if (over <= 0f) return;
             // The end that touched down first takes the hit: nose-down dents the front, tail-down the rear.
@@ -101,6 +113,15 @@ namespace Ridgeline
             lastHit = Time.time;
             // Push the metal from the contact point into the body.
             Vector2 into = ((Vector2)transform.position - contact.point).normalized;
+            if (Time.time - lastAirborne < landingGrace)
+            {
+                // Just came down: wait for the landing verdict before counting this.
+                if (pendingAmount <= 0f) pendingSince = Time.time;
+                pendingAmount += over * bodyDamage;
+                pendingPoint = contact.point;
+                pendingDir = into;
+                return;
+            }
             Apply(over * bodyDamage, contact.point, into);
         }
 
@@ -144,6 +165,7 @@ namespace Ridgeline
         /// <summary>Back to a given health (used on respawn). Full health also removes the dents.</summary>
         public void Repair(float health)
         {
+            pendingAmount = 0f;
             Health = Mathf.Clamp(health, 1f, 100f);
             Destroyed = false;
             truck.ControlsEnabled = true;
@@ -157,8 +179,20 @@ namespace Ridgeline
             UpdateImpairment();
         }
 
+        void FlushPending()
+        {
+            if (pendingAmount <= 0f) return;
+            float a = pendingAmount;
+            pendingAmount = 0f;
+            Apply(a, pendingPoint, pendingDir);
+        }
+
         void Update()
         {
+            if (truck.IsAirborne) lastAirborne = Time.time;
+            // No landing verdict came (e.g. a short hop): count the held hits after all.
+            if (pendingAmount > 0f && Time.time - pendingSince > landingGrace + 0.3f) FlushPending();
+
             float d = Damage01;
             Vector3 engine = transform.TransformPoint(enginePoint);
 

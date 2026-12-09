@@ -1603,6 +1603,7 @@ namespace Ridgeline.EditorTools
                 dmg.maxDent = 0.4f;
                 dmg.dentRadius = 0.75f;
                 dmg.dentPerDamage = 0.02f;
+                dmg.cleanLandingFactor = 0f;
             }
             else dmg.enginePoint = new Vector3(1.3f, 0.3f, 0f);
             return tc;
