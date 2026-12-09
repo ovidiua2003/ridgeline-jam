@@ -15,3 +15,7 @@
 
 ## Level
 `Ridgeline > Build Test Track` regenerates `Assets/Scenes/TestTrack.unity` from `RidgelineSceneBuilder.H(x)`.
+
+## Audio
+- `Assets/Audio`: impacts (wood, metal, landings, crate smash) come from **Kenney "Impact Sounds"** (CC0, kenney.nl), processed by `Tools/kenney_mix.py` from the raw pack in `SoundSources/` (not in git). Engine, tires, wind and chimes are synthesized by `Tools/make_sfx.py`.
+- The level builder loads every variation it finds by file-name prefix (`wood_log_hit_*`, `wood_knock_*`, `metal_hit_*`, `land_thump_*`), so you can add or replace files freely.

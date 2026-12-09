@@ -8,6 +8,9 @@ namespace Ridgeline
     {
         public Rigidbody2D Body { get; private set; }
         public Vector2 GroundNormal { get; private set; } = Vector2.up;
+        public Vector2 GroundPoint { get; private set; }
+        /// <summary>Friction of the surface under the wheel (mud is low). 1 if the surface has no physics material.</summary>
+        public float GroundFriction { get; private set; } = 1f;
 
         float lastGroundTime = -10f;
 
@@ -30,6 +33,9 @@ namespace Ridgeline
             if (Vector2.Dot(n, (Vector2)transform.position - contact.point) < 0f) n = -n;
 
             GroundNormal = n;
+            GroundPoint = contact.point;
+            var mat = c.collider.sharedMaterial;
+            GroundFriction = mat != null ? mat.friction : 1f;
             lastGroundTime = Time.fixedTime;
         }
     }

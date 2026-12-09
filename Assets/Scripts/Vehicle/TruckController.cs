@@ -60,6 +60,12 @@ namespace Ridgeline
         [Tooltip("Both wheels must be down within this many seconds of the first touchdown.")]
         public float landingWindow = 0.12f;
 
+        [Header("Big jump apex")]
+        [Tooltip("Apex event fires only if the truck rose for at least this long after takeoff...")]
+        public float apexMinRiseTime = 0.5f;
+        [Tooltip("...and is at least this high above the ground below (or over a gap).")]
+        public float apexMinHeight = 4f;
+
         [Header("Crash")]
         [Tooltip("Seconds on the roof/side before an automatic respawn.")]
         public float crashDelay = 1.2f;
@@ -67,6 +73,18 @@ namespace Ridgeline
         public event Action<LandingInfo> Landed;
         public event Action<int> FlipCompleted;
         public event Action Crashed;
+        /// <summary>Top of a big jump (height above ground passed in). Used for slow-mo.</summary>
+        public event Action<float> Apex;
+
+        /// <summary>True when a grounded wheel is on a low-grip surface such as mud.</summary>
+        public bool OnSlipperySurface
+        {
+            get
+            {
+                foreach (var w in wheels) if (w != null && w.IsGrounded && w.GroundFriction < 0.5f) return true;
+                return false;
+            }
+        }
 
         public Rigidbody2D Body { get; private set; }
         public bool ControlsEnabled { get; set; } = true;
@@ -180,8 +198,15 @@ namespace Ridgeline
                     spinAccum = 0f;
                     flipsThisJump = 0;
                     pendingLanding = false;
+                    lastAirVelocity = Body.linearVelocity;
                 }
                 airTime += dt;
+                float vy = Body.linearVelocity.y;
+                if (lastAirVelocity.y > 0f && vy <= 0f && airTime >= apexMinRiseTime)
+                {
+                    float h = HeightAboveGround();
+                    if (h >= apexMinHeight) Apex?.Invoke(h);
+                }
                 lastAirVelocity = Body.linearVelocity;
                 spinAccum += Body.angularVelocity * dt;
                 if (Mathf.Abs(spinAccum) >= 360f)
@@ -280,6 +305,18 @@ namespace Ridgeline
             airborne = false;
             pendingLanding = false;
             flippedTimer = 0f;
+        }
+
+        /// <summary>Distance straight down to the ground, or 100 over a gap.</summary>
+        public float HeightAboveGround()
+        {
+            var hits = Physics2D.RaycastAll(Body.position, Vector2.down, 100f);
+            foreach (var hit in hits)
+            {
+                if (hit.collider.isTrigger || IsOwnPart(hit.collider)) continue;
+                return hit.distance;
+            }
+            return 100f;
         }
 
         /// <summary>True for colliders that belong to the truck itself or its cargo.</summary>

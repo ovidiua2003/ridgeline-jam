@@ -76,6 +76,12 @@ namespace Ridgeline.EditorTools
             var pCrate = Phys("Crate", 1.0f, 0f);
             var pWood = Phys("Wood", 0.6f, 0.05f);
 
+            // ---------- Audio clips & particle material ----------
+            sLogHits = Clips("wood_log_hit_", 3);
+            sWoodKnocks = Clips("wood_knock_", 4);
+            var mParticle = ParticleMat("Particle_Soft");
+            new GameObject("Audio").AddComponent<SfxPlayer>();
+
             // ---------- Environment ----------
             var sunGO = new GameObject("Sun (golden hour)");
             var sun = sunGO.AddComponent<Light>();
@@ -129,6 +135,7 @@ namespace Ridgeline.EditorTools
             // ---------- Truck ----------
             var truck = BuildTruck(new Vector2(0f, 1.6f), mPaint, mGlass, mTrim, mTire, mRim, mLight, pTire, pBody);
             var crates = BuildCargo(truck.transform, mCrate, mStrap, pCrate);
+            AddTruckAudioAndFx(truck, mParticle);
 
             // ---------- Checkpoints & finish ----------
             var cps = new GameObject("Checkpoints").transform;
@@ -162,6 +169,11 @@ namespace Ridgeline.EditorTools
             race.cameraRig = rig;
             race.hud = hud;
             race.crates = crates;
+            race.checkpointClip = Clip("chime_checkpoint");
+            race.cleanLandingClip = Clip("chime_clean");
+            race.flipClip = Clip("chime_flip");
+            race.cargoLostClip = Clip("crate_smash");
+            race.finishClip = Clip("finish_jingle");
 
             EditorSceneManager.SaveScene(scene, ScenePath);
             AddToBuildSettings(ScenePath);
@@ -244,6 +256,175 @@ namespace Ridgeline.EditorTools
             cc.radius = 0.3f;
             cc.sharedMaterial = phys;
             Cyl("Visual", go.transform, Vector3.zero, new Vector3(90f, 0f, 0f), new Vector3(0.6f, 1.5f, 0.6f), mat);
+            var snd = go.AddComponent<ImpactSound>();
+            snd.clips = sLogHits;
+            snd.minSpeed = 0.8f;
+            snd.fullVolumeSpeed = 7f;
+            snd.volume = 0.9f;
+            snd.pitchRange = new Vector2(0.85f, 1.1f);
+        }
+
+        // ================= Audio & effects =================
+
+        static AudioClip[] sLogHits, sWoodKnocks;
+
+        static void AddTruckAudioAndFx(TruckController truck, Material particleMat)
+        {
+            var ta = truck.gameObject.AddComponent<TruckAudio>();
+            ta.engine = LoopSource(truck.transform, "Engine Audio", Clip("engine_loop"));
+            ta.engineFilter = ta.engine.gameObject.AddComponent<AudioLowPassFilter>();
+            ta.tires = LoopSource(truck.transform, "Tires Audio", Clip("tires_loop"));
+            ta.wind = LoopSource(truck.transform, "Wind Audio", Clip("wind_loop"));
+            ta.landingClips = Clips("land_thump_", 3);
+            ta.bodyHitClips = Clips("metal_hit_", 3);
+
+            var fxRoot = new GameObject("Truck FX").transform;
+            fxRoot.SetParent(truck.transform.parent, false);
+            var fx = truck.gameObject.AddComponent<TruckFx>();
+            fx.wheelDust = new[] { MakeDust(fxRoot, "Dust Rear", particleMat), MakeDust(fxRoot, "Dust Front", particleMat) };
+            fx.sparks = MakeSparks(fxRoot, particleMat);
+        }
+
+        static AudioSource LoopSource(Transform parent, string name, AudioClip clip)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            var s = go.AddComponent<AudioSource>();
+            s.clip = clip;
+            s.loop = true;
+            s.playOnAwake = false;
+            s.spatialBlend = 0f;
+            s.volume = 0f;
+            return s;
+        }
+
+        static ParticleSystem MakeDust(Transform parent, string name, Material mat)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            var ps = go.AddComponent<ParticleSystem>();
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+
+            var main = ps.main;
+            main.loop = true;
+            main.playOnAwake = true;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.6f, 1.3f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(1.5f, 4.5f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.4f, 1.1f);
+            main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+            main.startColor = new Color(0.78f, 0.68f, 0.52f, 0.5f);
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.maxParticles = 500;
+            var em = ps.emission;
+            em.rateOverTime = 0f;
+            var shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Cone;
+            shape.angle = 28f;
+            shape.radius = 0.25f;
+            var col = ps.colorOverLifetime;
+            col.enabled = true;
+            var grad = new Gradient();
+            grad.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                         new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.1f), new GradientAlphaKey(0f, 1f) });
+            col.color = grad;
+            var size = ps.sizeOverLifetime;
+            size.enabled = true;
+            size.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 0.6f, 1f, 2f));
+            var vel = ps.limitVelocityOverLifetime;
+            vel.enabled = true;
+            vel.dampen = 0.15f;
+            vel.limit = 0.5f;
+
+            var r = go.GetComponent<ParticleSystemRenderer>();
+            r.sharedMaterial = mat;
+            r.renderMode = ParticleSystemRenderMode.Billboard;
+            r.sortingFudge = 1f;
+            ps.Play();
+            return ps;
+        }
+
+        static ParticleSystem MakeSparks(Transform parent, Material mat)
+        {
+            var go = new GameObject("Sparks");
+            go.transform.SetParent(parent, false);
+            go.transform.rotation = Quaternion.LookRotation(Vector3.up);
+            var ps = go.AddComponent<ParticleSystem>();
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+
+            var main = ps.main;
+            main.loop = true;
+            main.playOnAwake = true;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.15f, 0.4f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(3f, 8f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.05f, 0.12f);
+            main.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 0.85f, 0.4f), new Color(1f, 0.5f, 0.1f));
+            main.gravityModifier = 1.2f;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.maxParticles = 200;
+            var em = ps.emission;
+            em.rateOverTime = 0f;
+            var shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Cone;
+            shape.angle = 50f;
+            shape.radius = 0.05f;
+
+            var r = go.GetComponent<ParticleSystemRenderer>();
+            r.sharedMaterial = mat;
+            r.renderMode = ParticleSystemRenderMode.Stretch;
+            r.velocityScale = 0.04f;
+            r.lengthScale = 1f;
+            ps.Play();
+            return ps;
+        }
+
+        static AudioClip Clip(string name)
+        {
+            var c = AssetDatabase.LoadAssetAtPath<AudioClip>($"Assets/Audio/{name}.wav");
+            if (c == null) Debug.LogWarning($"[Ridgeline] Missing sound Assets/Audio/{name}.wav");
+            return c;
+        }
+
+        /// <summary>All clips in Assets/Audio whose file name starts with the prefix (any number of variations).</summary>
+        static AudioClip[] Clips(string prefix, int expectedAtLeast = 1)
+        {
+            var list = new List<AudioClip>();
+            foreach (var guid in AssetDatabase.FindAssets("t:AudioClip", new[] { "Assets/Audio" }))
+            {
+                string path = AssetDatabase.GUIDToAssetPath(guid);
+                if (!Path.GetFileNameWithoutExtension(path).StartsWith(prefix)) continue;
+                var c = AssetDatabase.LoadAssetAtPath<AudioClip>(path);
+                if (c != null) list.Add(c);
+            }
+            list.Sort((a, b) => string.CompareOrdinal(a.name, b.name));
+            if (list.Count < expectedAtLeast) Debug.LogWarning($"[Ridgeline] Expected sounds named Assets/Audio/{prefix}*");
+            return list.ToArray();
+        }
+
+        static Material ParticleMat(string name)
+        {
+            string path = $"{MatDir}/{name}.mat";
+            const string texPath = "Assets/Textures/soft_particle.png";
+            var ti = AssetImporter.GetAtPath(texPath) as TextureImporter;
+            if (ti != null && (ti.wrapMode != TextureWrapMode.Clamp || !ti.alphaIsTransparency))
+            {
+                ti.wrapMode = TextureWrapMode.Clamp;
+                ti.alphaIsTransparency = true;
+                ti.SaveAndReimport();
+            }
+
+            var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (m == null)
+            {
+                // Sprites/Default: unlit, alpha-blended, uses particle vertex colour. Renders fine under URP.
+                var shader = Shader.Find("Sprites/Default");
+                if (shader == null) throw new Exception("[Ridgeline] Shader 'Sprites/Default' not found.");
+                m = new Material(shader);
+                AssetDatabase.CreateAsset(m, path);
+            }
+            m.mainTexture = AssetDatabase.LoadAssetAtPath<Texture2D>(texPath);
+            if (m.mainTexture == null) Debug.LogWarning("[Ridgeline] Missing " + texPath + " (particles will be square).");
+            EditorUtility.SetDirty(m);
+            return m;
         }
 
         // ================= Truck =================
@@ -349,6 +530,13 @@ namespace Ridgeline.EditorTools
                 Box("Visual", go.transform, Vector3.zero, new Vector3(size, size, 1.0f), mat);
                 Box("Strap", go.transform, Vector3.zero, new Vector3(0.1f, size + 0.02f, 1.02f), strap);
                 Box("Band", go.transform, Vector3.zero, new Vector3(size + 0.02f, 0.08f, 1.02f), strap);
+                var snd = go.AddComponent<ImpactSound>();
+                snd.clips = sWoodKnocks;
+                snd.minSpeed = 0.9f;
+                snd.fullVolumeSpeed = 5f;
+                snd.volume = 0.55f;
+                snd.cooldown = 0.06f;
+                snd.pitchRange = new Vector2(0.9f, 1.15f);
                 list.Add(go.AddComponent<CargoCrate>());
             }
             return list.ToArray();

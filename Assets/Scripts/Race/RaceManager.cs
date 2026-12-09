@@ -37,6 +37,17 @@ namespace Ridgeline
         public float silverTime = 55f;
         public float bronzeTime = 70f;
 
+        [Header("Big jump slow-mo")]
+        [Range(0.1f, 1f)] public float apexSlowMoScale = 0.4f;
+        public float apexSlowMoDuration = 0.55f;
+
+        [Header("Sounds")]
+        public AudioClip checkpointClip;
+        public AudioClip cleanLandingClip;
+        public AudioClip flipClip;
+        public AudioClip cargoLostClip;
+        public AudioClip finishClip;
+
         [Header("Physics")]
         [Tooltip("Physics steps per second. 100 keeps suspension and fast jumps stable.")]
         public float physicsRate = 100f;
@@ -72,6 +83,7 @@ namespace Ridgeline
             truck.Landed += OnLanded;
             truck.FlipCompleted += OnFlip;
             truck.Crashed += Respawn;
+            truck.Apex += OnApex;
 
             hud.ShowCenter(
                 "<b>Deliver the cargo</b>\n" +
@@ -89,6 +101,7 @@ namespace Ridgeline
                 truck.Landed -= OnLanded;
                 truck.FlipCompleted -= OnFlip;
                 truck.Crashed -= Respawn;
+                truck.Apex -= OnApex;
             }
         }
 
@@ -152,17 +165,39 @@ namespace Ridgeline
                     c.Lost = true;
                     hud.Popup("Cargo lost!", Red);
                     if (cameraRig) cameraRig.Shake(0.2f);
-                    StartCoroutine(SlowMo());
+                    SfxPlayer.Play(cargoLostClip, 0.9f, 1f, c.transform.position);
+                    SlowMo(lostSlowMoScale, lostSlowMoDuration);
                 }
             }
             hud.SetCargoWarning(risk);
         }
 
-        System.Collections.IEnumerator SlowMo()
+        Coroutine slowMo;
+
+        void SlowMo(float scale, float duration)
         {
-            Time.timeScale = lostSlowMoScale;
-            yield return new WaitForSecondsRealtime(lostSlowMoDuration);
+            if (slowMo != null) StopCoroutine(slowMo);
+            slowMo = StartCoroutine(SlowMoRoutine(scale, duration));
+        }
+
+        System.Collections.IEnumerator SlowMoRoutine(float scale, float duration)
+        {
+            Time.timeScale = scale;
+            yield return new WaitForSecondsRealtime(duration);
+            // ease back to normal speed
+            for (float t = 0f; t < 0.2f; t += Time.unscaledDeltaTime)
+            {
+                Time.timeScale = Mathf.Lerp(scale, 1f, t / 0.2f);
+                yield return null;
+            }
             Time.timeScale = 1f;
+            slowMo = null;
+        }
+
+        void OnApex(float height)
+        {
+            if (CurrentState != State.Running) return;
+            SlowMo(apexSlowMoScale, apexSlowMoDuration);
         }
 
         int CratesNotLost()
@@ -188,6 +223,7 @@ namespace Ridgeline
             if (lastCheckpoint != null && cp.order <= lastCheckpoint.order) return false;
             lastCheckpoint = cp;
             hud.Popup("Checkpoint", Yellow);
+            SfxPlayer.Play(checkpointClip, 0.7f);
             return true;
         }
 
@@ -214,6 +250,7 @@ namespace Ridgeline
             if (CurrentState != State.Running) return;
             CurrentState = State.Finished;
             truck.ControlsEnabled = false;
+            SfxPlayer.Play(finishClip, 0.9f);
 
             int aboard = CratesAboard();
             float bonus = aboard * crateBonusSeconds;
@@ -258,7 +295,11 @@ namespace Ridgeline
             if (cameraRig) cameraRig.Shake(Mathf.Clamp01(info.impactSpeed / 30f) * 0.6f);
             if (CurrentState == State.Finished) return;
 
-            if (info.clean) hud.Popup(info.bigAir ? "Big air + clean landing!" : "Clean landing!", Green);
+            if (info.clean)
+            {
+                hud.Popup(info.bigAir ? "Big air + clean landing!" : "Clean landing!", Green);
+                SfxPlayer.Play(cleanLandingClip, 0.5f);
+            }
             else if (info.bigAir) hud.Popup("Big air!", Orange);
         }
 
@@ -266,6 +307,7 @@ namespace Ridgeline
         {
             if (CurrentState == State.Finished) return;
             hud.Popup(count > 1 ? $"{count}x Flip!" : "Flip!", Orange);
+            SfxPlayer.Play(flipClip, 0.5f, 1f + 0.08f * (count - 1));
         }
     }
 }
