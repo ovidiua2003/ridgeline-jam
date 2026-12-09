@@ -34,3 +34,9 @@
 - **Codes:** Forest keeps the original `RJ-M-XXXXXX` form. Other themes add a letter, e.g. `RJ-MC-XXXXXX`. A Forest code builds exactly the same layout as it did before themes existed.
 - **Mixing rule:** props must fit the theme. Trees appear only in nature themes. Sci-fi props appear only on the Moon and in Neon City.
 - **Art:** `Assets/Art/<Pack>` holds only the models in use, copied from `ArtSources/` (Kenney Nature, Car, City Industrial, City Roads, Holiday and Space kits; KayKit Forest and Platformer; Quaternius Sci-Fi MegaKit). All of these packs are CC0.
+
+## Truck damage
+- **Health** starts at 100% on every level. It drops from hard landings and body impacts (wheel bumps are free). The amount is speed above a safe limit × a rate × the difficulty multiplier (Easy 0.5×, Medium 1×, Hard 1.5×; safe landing speed 12 / 9.5 / 8 m/s). Clean landings take half damage. The Test Track uses Medium.
+- **Stages:** Scuffed (≥30% damage) gives grey smoke and 85% power. Battered (≥60%) gives dark smoke, a sputtering engine, 65% power and 80% top speed. Critical (≥85%) adds flames, 50% power and 65% top speed. At 100% the truck explodes, controls are disabled, and the player must respawn (Backspace) or restart (R).
+- **Respawn** restores the health the truck had when it passed the last checkpoint. A restart gives a fresh truck.
+- **Visuals:** the body mesh dents at the hit point (the model is imported Read/Write) and the paint darkens with damage. Tuning lives in `TruckDamage` (Truck → Body).

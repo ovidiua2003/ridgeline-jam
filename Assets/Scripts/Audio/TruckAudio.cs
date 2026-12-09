@@ -41,11 +41,13 @@ namespace Ridgeline
         public float bodyHitFullSpeed = 12f;
 
         TruckController truck;
+        TruckDamage damage;
         float rpm, throttleSm, tireSm, windSm, lastBodyHit = -10f;
 
         void Awake()
         {
             truck = GetComponent<TruckController>();
+            damage = GetComponent<TruckDamage>();
             truck.Landed += OnLanded;
         }
 
@@ -88,6 +90,14 @@ namespace Ridgeline
             {
                 engine.pitch = Mathf.Lerp(rpmPitch.x, rpmPitch.y, rpm) * slow;
                 engine.volume = Mathf.Lerp(idleVolume, throttleVolume, throttleSm) * (0.85f + 0.15f * rpm) * master;
+                if (damage != null && (damage.Damage01 >= 0.6f || damage.Destroyed))
+                {
+                    // Damaged engine: wobbling pitch and the odd misfire; dead when destroyed.
+                    float t = Time.time;
+                    engine.pitch *= 1f + (Mathf.PerlinNoise(t * 6f, 0f) - 0.5f) * 0.15f * damage.Damage01;
+                    if (Mathf.PerlinNoise(0f, t * 9f) > 0.78f) engine.volume *= 0.35f;
+                    if (damage.Destroyed) engine.volume = 0f;
+                }
             }
             if (engineFilter)
                 engineFilter.cutoffFrequency = Mathf.Lerp(filterCutoff.x, filterCutoff.y, throttleSm * 0.7f + rpm * 0.3f);

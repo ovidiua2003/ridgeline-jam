@@ -1136,6 +1136,15 @@ namespace Ridgeline.EditorTools
             var fx = truck.gameObject.AddComponent<TruckFx>();
             fx.wheelDust = new[] { MakeDust(fxRoot, "Dust Rear", particleMat), MakeDust(fxRoot, "Dust Front", particleMat) };
             fx.sparks = MakeSparks(fxRoot, particleMat);
+
+            var dmg = truck.GetComponent<TruckDamage>();
+            if (dmg != null)
+            {
+                dmg.smoke = MakeSmoke(fxRoot, particleMat);
+                dmg.fire = MakeFire(fxRoot, particleMat);
+                dmg.explosion = MakeExplosion(fxRoot, particleMat);
+                dmg.explosionClip = Clip("explosion");
+            }
         }
 
         /// <summary>Two spot lights at the front of the truck, off by default; night themes switch them on.</summary>
@@ -1216,6 +1225,96 @@ namespace Ridgeline.EditorTools
             r.renderMode = ParticleSystemRenderMode.Billboard;
             r.sortingFudge = 1f;
             ps.Play();
+            return ps;
+        }
+
+        static ParticleSystem BaseParticles(Transform parent, string name, Material mat, int max)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.rotation = Quaternion.LookRotation(Vector3.up);
+            var ps = go.AddComponent<ParticleSystem>();
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = ps.main;
+            main.loop = true;
+            main.playOnAwake = true;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.maxParticles = max;
+            var em = ps.emission;
+            em.rateOverTime = 0f;
+            var r = go.GetComponent<ParticleSystemRenderer>();
+            r.sharedMaterial = mat;
+            r.renderMode = ParticleSystemRenderMode.Billboard;
+            return ps;
+        }
+
+        static void FadeAndGrow(ParticleSystem ps, float grow)
+        {
+            var col = ps.colorOverLifetime;
+            col.enabled = true;
+            var grad = new Gradient();
+            grad.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                         new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.12f), new GradientAlphaKey(0f, 1f) });
+            col.color = grad;
+            var size = ps.sizeOverLifetime;
+            size.enabled = true;
+            size.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 0.6f, 1f, grow));
+        }
+
+        static ParticleSystem MakeSmoke(Transform parent, Material mat)
+        {
+            var ps = BaseParticles(parent, "Damage Smoke", mat, 300);
+            var main = ps.main;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(1.4f, 2.6f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.6f, 1.6f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.4f, 0.9f);
+            main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+            main.gravityModifier = -0.12f;
+            var shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Cone;
+            shape.angle = 15f;
+            shape.radius = 0.25f;
+            FadeAndGrow(ps, 3.2f);
+            ps.Play();
+            return ps;
+        }
+
+        static ParticleSystem MakeFire(Transform parent, Material mat)
+        {
+            var ps = BaseParticles(parent, "Damage Fire", mat, 200);
+            var main = ps.main;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.25f, 0.55f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.8f, 2f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.3f, 0.7f);
+            main.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 0.85f, 0.3f), new Color(1f, 0.35f, 0.05f));
+            main.gravityModifier = -0.4f;
+            var shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Cone;
+            shape.angle = 12f;
+            shape.radius = 0.3f;
+            FadeAndGrow(ps, 0.3f);
+            ps.Play();
+            return ps;
+        }
+
+        static ParticleSystem MakeExplosion(Transform parent, Material mat)
+        {
+            var ps = BaseParticles(parent, "Explosion", mat, 400);
+            var main = ps.main;
+            main.loop = false;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.5f, 1.3f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(3f, 10f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.8f, 2.2f);
+            main.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 0.75f, 0.25f), new Color(0.35f, 0.3f, 0.28f));
+            main.gravityModifier = 0.25f;
+            var shape = ps.shape;
+            shape.shapeType = ParticleSystemShapeType.Sphere;
+            shape.radius = 0.6f;
+            var vel = ps.limitVelocityOverLifetime;
+            vel.enabled = true;
+            vel.dampen = 0.2f;
+            vel.limit = 1f;
+            FadeAndGrow(ps, 2.5f);
             return ps;
         }
 
@@ -1436,6 +1535,12 @@ namespace Ridgeline.EditorTools
             Material tire, Material rim, Material headlight, PhysicsMaterial2D tirePhys, PhysicsMaterial2D bodyPhys)
         {
             var root = new GameObject("Truck").transform;
+            // Damage dents the body mesh at runtime, which needs the model imported Read/Write.
+            if (AssetImporter.GetAtPath(TruckModelPath) is ModelImporter mi && !mi.isReadable)
+            {
+                mi.isReadable = true;
+                mi.SaveAndReimport();
+            }
             var model = PrepareTruckModel(ModelSpec.halfWheelbase * 2f);
             spec = model != null ? ModelSpec : BoxSpec;
             float radius = model != null ? model.wheelRadius * spec.wheelScale : spec.wheelRadius;
@@ -1487,6 +1592,19 @@ namespace Ridgeline.EditorTools
             tc.driveTorque *= k;
             tc.brakeTorque *= k;
             tc.engineBrakeTorque *= k;
+
+            var dmg = body.AddComponent<TruckDamage>();
+            dmg.truck = tc;
+            if (model != null)
+            {
+                dmg.bodyMesh = model.body.GetComponentInChildren<MeshFilter>();
+                dmg.bodyRenderer = model.body.GetComponentInChildren<Renderer>();
+                dmg.enginePoint = new Vector3(1.4f, 0.25f, 0f);
+                dmg.maxDent = 0.4f;
+                dmg.dentRadius = 0.75f;
+                dmg.dentPerDamage = 0.02f;
+            }
+            else dmg.enginePoint = new Vector3(1.3f, 0.3f, 0f);
             return tc;
         }
 
@@ -1695,6 +1813,7 @@ namespace Ridgeline.EditorTools
             hud.timerText = MakeText(go.transform, "Timer", new Vector2(0.5f, 1f), new Vector2(0f, -30f), new Vector2(600f, 90f), 64, TextAnchor.UpperCenter, Color.white);
             hud.cargoText = MakeText(go.transform, "Cargo", new Vector2(0f, 1f), new Vector2(40f, -30f), new Vector2(500f, 70f), 40, TextAnchor.UpperLeft, Color.white);
             hud.popupText = MakeText(go.transform, "Popup", new Vector2(0.5f, 0.5f), new Vector2(0f, 220f), new Vector2(1400f, 120f), 72, TextAnchor.MiddleCenter, Color.white);
+            hud.damageText = MakeText(go.transform, "Damage", new Vector2(0f, 1f), new Vector2(40f, -84f), new Vector2(600f, 60f), 34, TextAnchor.UpperLeft, Color.white);
             hud.levelText = MakeText(go.transform, "Level", new Vector2(1f, 1f), new Vector2(-40f, -34f), new Vector2(800f, 50f), 30, TextAnchor.UpperRight, new Color(1f, 1f, 1f, 0.85f));
             hud.centerText = MakeText(go.transform, "Center", new Vector2(0.5f, 0.5f), new Vector2(0f, -20f), new Vector2(1200f, 560f), 48, TextAnchor.MiddleCenter, Color.white);
             MakeText(go.transform, "Controls", new Vector2(0.5f, 0f), new Vector2(0f, 24f), new Vector2(1800f, 50f), 24, TextAnchor.LowerCenter, new Color(1f, 1f, 1f, 0.75f))

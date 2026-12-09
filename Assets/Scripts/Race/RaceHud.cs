@@ -11,6 +11,27 @@ namespace Ridgeline
         public Text popupText;
         public Text centerText;
         public Text levelText;
+        public Text damageText;
+
+        float damage01;
+        bool destroyed;
+
+        /// <summary>Truck condition readout: green when healthy, through yellow and orange, red and flashing when critical.</summary>
+        public void SetDamage(float d01, string stage, bool isDestroyed)
+        {
+            damage01 = d01;
+            destroyed = isDestroyed;
+            if (damageText) damageText.text = isDestroyed ? "Truck  DESTROYED" : $"Truck  {Mathf.RoundToInt((1f - d01) * 100f)}%   <size=26>{stage}</size>";
+        }
+
+        void UpdateDamageColor()
+        {
+            if (!damageText) return;
+            Color c = damage01 < 0.3f ? new Color(0.55f, 1f, 0.55f) : damage01 < 0.6f ? new Color(1f, 0.92f, 0.4f)
+                    : damage01 < 0.85f ? new Color(1f, 0.6f, 0.2f) : new Color(1f, 0.3f, 0.25f);
+            if (destroyed || damage01 >= 0.85f) c = Color.Lerp(c, Color.white, 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 12f));
+            damageText.color = c;
+        }
 
         const float PopupDuration = 1.3f;
         float popupStart = -10f;
@@ -81,6 +102,7 @@ namespace Ridgeline
         void Update()
         {
             UpdateCargoColor();
+            UpdateDamageColor();
             if (!popupText) return;
             float age = Time.unscaledTime - popupStart;
             if (age >= PopupDuration) { popupText.enabled = false; return; }

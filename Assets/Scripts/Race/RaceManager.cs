@@ -97,6 +97,8 @@ namespace Ridgeline
 
         GhostRecorder recorder;
         GhostData bestGhost;
+        TruckDamage damage;
+        float checkpointHealth = 100f;
 
         void Awake()
         {
@@ -113,8 +115,16 @@ namespace Ridgeline
 
             truck.Landed += OnLanded;
             truck.FlipCompleted += OnFlip;
-            truck.Crashed += Respawn;
+            truck.Crashed += OnCrashed;
             truck.Apex += OnApex;
+
+            damage = truck.GetComponent<TruckDamage>();
+            if (damage != null)
+            {
+                damage.Configure(Id.isTestTrack ? Difficulty.Medium : Id.difficulty);
+                damage.Damaged += OnDamaged;
+                damage.Exploded += OnExploded;
+            }
 
             recorder = new GhostRecorder(truck, 1f / Mathf.Max(1f, ghostSampleRate));
             bestGhost = GhostData.Load(GhostPath);
@@ -142,8 +152,13 @@ namespace Ridgeline
             {
                 truck.Landed -= OnLanded;
                 truck.FlipCompleted -= OnFlip;
-                truck.Crashed -= Respawn;
+                truck.Crashed -= OnCrashed;
                 truck.Apex -= OnApex;
+            }
+            if (damage != null)
+            {
+                damage.Damaged -= OnDamaged;
+                damage.Exploded -= OnExploded;
             }
         }
 
@@ -181,6 +196,29 @@ namespace Ridgeline
         {
             hud.SetTimer(RaceTime);
             hud.SetCargo(CratesNotLost(), crates.Length);
+            if (damage != null) hud.SetDamage(damage.Damage01, damage.Stage, damage.Destroyed);
+        }
+
+        // ---------- Damage ----------
+
+        void OnCrashed()
+        {
+            if (damage != null && damage.Destroyed) return; // the player chooses: respawn or restart
+            Respawn();
+        }
+
+        void OnDamaged(float amount)
+        {
+            if (cameraRig) cameraRig.Shake(Mathf.Clamp01(amount / 30f) * 0.5f);
+            if (amount >= 8f && !damage.Destroyed) hud.Popup($"Truck damaged  -{Mathf.RoundToInt(amount)}%", Orange);
+        }
+
+        void OnExploded()
+        {
+            if (cameraRig) cameraRig.Shake(0.9f);
+            SlowMo(0.4f, 0.6f);
+            hud.Popup("Truck destroyed!", Red);
+            hud.ShowCenter("<b>TRUCK DESTROYED</b>\n<size=32>Backspace / Y: respawn at last checkpoint\nR: restart with a fresh truck</size>");
         }
 
         // ---------- Cargo ----------
@@ -276,6 +314,7 @@ namespace Ridgeline
             if (lastCheckpoint != null && cp.order <= lastCheckpoint.order) return false;
             lastCheckpoint = cp;
             recorder?.Split(cp.order, RaceTime);
+            if (damage != null) checkpointHealth = damage.Health;
 
             float ghostSplit = bestGhost != null ? bestGhost.SplitFor(cp.order) : -1f;
             if (ghostSplit >= 0f)
@@ -293,6 +332,12 @@ namespace Ridgeline
             if (CurrentState == State.Finished) return;
             Vector2 p = lastCheckpoint != null ? lastCheckpoint.SpawnPosition : startPosition;
             truck.ResetTo(p);
+            if (damage != null)
+            {
+                bool wasDestroyed = damage.Destroyed;
+                damage.Repair(lastCheckpoint != null ? checkpointHealth : 100f);
+                if (wasDestroyed) hud.HideCenter();
+            }
 
             for (int i = 0; i < crates.Length; i++)
             {
@@ -309,6 +354,7 @@ namespace Ridgeline
         public void Finish()
         {
             if (CurrentState != State.Running) return;
+            if (damage != null && damage.Destroyed) return; // a rolling wreck doesn't count
             CurrentState = State.Finished;
             truck.ControlsEnabled = false;
             SfxPlayer.Play(finishClip, 0.9f);
@@ -342,6 +388,7 @@ namespace Ridgeline
                 "<b>FINISH!</b>\n" +
                 $"Time  {RaceHud.FormatTime(RaceTime)}\n" +
                 $"Cargo  {aboard}/{crates.Length}   (-{bonus:0.0}s)\n" +
+                (damage != null ? $"Truck  {Mathf.RoundToInt(damage.Health)}%  ({damage.Stage})\n" : "") +
                 $"<b>Final  {RaceHud.FormatTime(final)}</b>   {medal}\n" +
                 (newBest ? "<color=#7CFF7C>New best!</color>" : $"Best  {RaceHud.FormatTime(best)}") +
                 $"\n<size=26>Gold {RaceHud.FormatTime(goldTime)}  ·  Silver {RaceHud.FormatTime(silverTime)}  ·  Bronze {RaceHud.FormatTime(bronzeTime)}</size>";

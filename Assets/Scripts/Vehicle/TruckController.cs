@@ -88,6 +88,9 @@ namespace Ridgeline
 
         public Rigidbody2D Body { get; private set; }
         public bool ControlsEnabled { get; set; } = true;
+        /// <summary>Engine power and top speed scaling (damage lowers these).</summary>
+        [System.NonSerialized] public float powerMultiplier = 1f;
+        [System.NonSerialized] public float topSpeedMultiplier = 1f;
         public float Throttle { get; private set; }
         public float BrakeInput { get; private set; }
         public float TiltInput { get; private set; }
@@ -161,12 +164,12 @@ namespace Ridgeline
                 float spin = -rb.angularVelocity; // forward (clockwise) spin is negative in 2D
                 if (throttle > 0.01f)
                 {
-                    if (spin < maxWheelSpeed) rb.AddTorque(-driveTorque * throttle);
+                    if (spin < maxWheelSpeed * topSpeedMultiplier) rb.AddTorque(-driveTorque * powerMultiplier * throttle);
                 }
                 else if (brake > 0.01f)
                 {
                     if (spin > 60f) rb.AddTorque(brakeTorque * brake);                       // brake
-                    else if (spin > -maxWheelSpeed * reverseFactor) rb.AddTorque(driveTorque * reverseFactor * brake); // reverse
+                    else if (spin > -maxWheelSpeed * reverseFactor) rb.AddTorque(driveTorque * powerMultiplier * reverseFactor * brake); // reverse
                 }
                 else
                 {
