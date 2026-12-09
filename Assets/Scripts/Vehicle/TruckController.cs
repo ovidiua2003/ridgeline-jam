@@ -31,6 +31,16 @@ namespace Ridgeline
         [Range(0f, 1f)] public float reverseFactor = 0.45f;
         public float brakeTorque = 70f;
 
+        [Header("Speed loss")]
+        [Tooltip("Engine braking torque per wheel when off the gas, at top speed (scales down with wheel speed).")]
+        public float engineBrakeTorque = 6f;
+        [Tooltip("Air drag: force = coefficient × speed². 0.03 ≈ noticeable at top speed, small at low speed.")]
+        public float airDrag = 0.03f;
+        [Tooltip("Fraction of air drag applied while airborne (lower keeps jump distances predictable).")]
+        [Range(0f, 1f)] public float airborneDragFactor = 0.3f;
+        [Tooltip("Constant rolling resistance force while on the ground.")]
+        public float rollingResistance = 3f;
+
         [Header("Handling")]
         [Tooltip("Local centre of mass. Lower = more stable, harder to flip.")]
         public Vector2 centerOfMass = new Vector2(0.1f, -0.45f);
@@ -104,6 +114,7 @@ namespace Ridgeline
             bool grounded = IsGrounded;
 
             Drive(Throttle, BrakeInput);
+            ApplyResistance(grounded);
             if (!ControlsEnabled)
                 foreach (var w in wheels) w.Body.angularVelocity *= 0.9f; // handbrake after the finish
 
@@ -139,7 +150,23 @@ namespace Ridgeline
                     if (spin > 60f) rb.AddTorque(brakeTorque * brake);                       // brake
                     else if (spin > -maxWheelSpeed * reverseFactor) rb.AddTorque(driveTorque * reverseFactor * brake); // reverse
                 }
+                else
+                {
+                    // Off the gas: engine braking, stronger the faster the wheel spins (works in reverse too).
+                    rb.AddTorque(engineBrakeTorque * Mathf.Clamp(spin / maxWheelSpeed, -1f, 1f));
+                }
             }
+        }
+
+        void ApplyResistance(bool grounded)
+        {
+            Vector2 v = Body.linearVelocity;
+            float speed = v.magnitude;
+            if (speed < 0.01f) return;
+
+            float force = airDrag * speed * speed * (grounded ? 1f : airborneDragFactor);
+            if (grounded) force += rollingResistance * Mathf.Clamp01(speed); // fades out near standstill to avoid jitter
+            Body.AddForce(-v / speed * force);
         }
 
         void TrackAirborne(bool grounded, float dt)
