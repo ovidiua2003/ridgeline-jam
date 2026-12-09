@@ -61,7 +61,8 @@ namespace Ridgeline.EditorTools
             var mTire = Mat("Tire", new Color(0.07f, 0.07f, 0.07f), 0.1f);
             var mRim = Mat("Rim", new Color(0.75f, 0.75f, 0.75f), 0.7f, 0.8f);
             var mLight = Mat("Headlight", new Color(1f, 0.95f, 0.8f), 0.9f);
-            var mCrate = Mat("Crate_Wood", new Color(0.62f, 0.46f, 0.26f), 0.2f);
+            var mCrate = Mat("Crate_Wood", new Color(0.95f, 0.62f, 0.18f), 0.25f);   // bright so cargo reads at a glance
+            var mStrap = Mat("Crate_Strap", new Color(0.15f, 0.25f, 0.55f), 0.3f);
             var mLog = Mat("Log", new Color(0.40f, 0.28f, 0.18f), 0.15f);
             var mPole = Mat("Pole", new Color(0.85f, 0.85f, 0.85f), 0.4f);
             var mFlag = Mat("Flag_Checkpoint", new Color(1f, 0.78f, 0.1f), 0.3f);
@@ -72,7 +73,7 @@ namespace Ridgeline.EditorTools
             var pMud = Phys("Mud", 0.35f, 0f);
             var pTire = Phys("Tire", 1.3f, 0.05f);
             var pBody = Phys("Body", 0.4f, 0.05f);
-            var pCrate = Phys("Crate", 0.8f, 0.05f);
+            var pCrate = Phys("Crate", 1.0f, 0f);
             var pWood = Phys("Wood", 0.6f, 0.05f);
 
             // ---------- Environment ----------
@@ -127,7 +128,7 @@ namespace Ridgeline.EditorTools
 
             // ---------- Truck ----------
             var truck = BuildTruck(new Vector2(0f, 1.6f), mPaint, mGlass, mTrim, mTire, mRim, mLight, pTire, pBody);
-            var crates = BuildCargo(truck.transform, mCrate, pCrate);
+            var crates = BuildCargo(truck.transform, mCrate, mStrap, pCrate);
 
             // ---------- Checkpoints & finish ----------
             var cps = new GameObject("Checkpoints").transform;
@@ -264,16 +265,17 @@ namespace Ridgeline.EditorTools
 
             AddBox2D(body, new Vector2(3.4f, 0.5f), Vector2.zero, bodyPhys);              // chassis + bed floor
             AddBox2D(body, new Vector2(1.2f, 0.9f), new Vector2(1.0f, 0.7f), bodyPhys);    // cab
-            AddBox2D(body, new Vector2(0.12f, 0.45f), new Vector2(-1.64f, 0.47f), bodyPhys); // tailgate
+            AddBox2D(body, new Vector2(0.12f, 0.5f), new Vector2(-1.64f, 0.5f), bodyPhys);   // tailgate (collider a bit taller than it looks)
 
             var t = body.transform;
             Box("Chassis", t, new Vector3(0f, 0f, 0f), new Vector3(3.4f, 0.5f, 1.7f), paint);
             Box("Cab", t, new Vector3(1.0f, 0.7f, 0f), new Vector3(1.2f, 0.9f, 1.6f), paint);
             Box("Windows", t, new Vector3(1.08f, 0.84f, 0f), new Vector3(0.85f, 0.42f, 1.64f), glass);
             Box("Windshield", t, new Vector3(1.58f, 0.82f, 0f), new Vector3(0.06f, 0.42f, 1.4f), glass);
-            Box("Bed Side Near", t, new Vector3(-0.65f, 0.47f, -0.82f), new Vector3(2.1f, 0.45f, 0.08f), paint);
-            Box("Bed Side Far", t, new Vector3(-0.65f, 0.47f, 0.82f), new Vector3(2.1f, 0.45f, 0.08f), paint);
-            Box("Tailgate", t, new Vector3(-1.64f, 0.47f, 0f), new Vector3(0.12f, 0.45f, 1.7f), paint);
+            // Low bed walls so the cargo stays visible from the chase camera.
+            Box("Bed Side Near", t, new Vector3(-0.65f, 0.4f, -0.82f), new Vector3(2.1f, 0.3f, 0.08f), paint);
+            Box("Bed Side Far", t, new Vector3(-0.65f, 0.4f, 0.82f), new Vector3(2.1f, 0.3f, 0.08f), paint);
+            Box("Tailgate", t, new Vector3(-1.64f, 0.45f, 0f), new Vector3(0.12f, 0.4f, 1.7f), paint);
             Box("Bumper Front", t, new Vector3(1.74f, -0.08f, 0f), new Vector3(0.14f, 0.3f, 1.8f), trim);
             Box("Bumper Rear", t, new Vector3(-1.74f, -0.08f, 0f), new Vector3(0.14f, 0.3f, 1.8f), trim);
             Box("Headlight Near", t, new Vector3(1.72f, 0.14f, -0.6f), new Vector3(0.06f, 0.14f, 0.3f), headlight);
@@ -324,25 +326,29 @@ namespace Ridgeline.EditorTools
             return go.AddComponent<WheelContact>();
         }
 
-        static CargoCrate[] BuildCargo(Transform truckBody, Material mat, PhysicsMaterial2D phys)
+        static CargoCrate[] BuildCargo(Transform truckBody, Material mat, Material strap, PhysicsMaterial2D phys)
         {
+            const float size = 0.55f;
             var root = new GameObject("Cargo").transform;
-            float[] xs = { -1.25f, -0.7f, -0.15f };
+            float[] xs = { -1.25f, -0.65f, -0.05f };
             var list = new List<CargoCrate>();
             for (int i = 0; i < xs.Length; i++)
             {
                 var go = new GameObject($"Crate {i + 1}");
                 go.transform.SetParent(root, false);
-                go.transform.position = (Vector2)truckBody.position + new Vector2(xs[i], 0.49f);
+                go.transform.position = (Vector2)truckBody.position + new Vector2(xs[i], 0.25f + size * 0.5f + 0.01f);
                 var rb = go.AddComponent<Rigidbody2D>();
                 rb.mass = 0.35f;
-                rb.gravityScale = Gravity;
+                rb.gravityScale = 2.1f;      // a little heavier than the world so crates settle instead of floating out
+                rb.linearDamping = 0.2f;
                 rb.interpolation = RigidbodyInterpolation2D.Interpolate;
                 rb.collisionDetectionMode = CollisionDetectionMode2D.Continuous;
                 var bc = go.AddComponent<BoxCollider2D>();
-                bc.size = new Vector2(0.45f, 0.45f);
+                bc.size = new Vector2(size, size);
                 bc.sharedMaterial = phys;
-                Box("Visual", go.transform, Vector3.zero, new Vector3(0.45f, 0.45f, 0.9f), mat);
+                Box("Visual", go.transform, Vector3.zero, new Vector3(size, size, 1.0f), mat);
+                Box("Strap", go.transform, Vector3.zero, new Vector3(0.1f, size + 0.02f, 1.02f), strap);
+                Box("Band", go.transform, Vector3.zero, new Vector3(size + 0.02f, 0.08f, 1.02f), strap);
                 list.Add(go.AddComponent<CargoCrate>());
             }
             return list.ToArray();

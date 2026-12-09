@@ -24,8 +24,13 @@ namespace Ridgeline
         public float killY = -15f;
         [Tooltip("Seconds taken off the final time per crate delivered.")]
         public float crateBonusSeconds = 2f;
-        [Tooltip("A crate outside the bed this long is lost for the run.")]
-        public float cargoLostDelay = 0.75f;
+        [Tooltip("A crate outside the bed this long is lost for the run (it can bounce back in before that).")]
+        public float cargoLostDelay = 1.25f;
+        [Tooltip("Crate lifted this high above the bed floor counts as 'at risk' (HUD warning).")]
+        public float cargoRiskHeight = 1.0f;
+        [Tooltip("Time scale and real-time duration of the slow-mo when a crate is lost.")]
+        public float lostSlowMoScale = 0.35f;
+        public float lostSlowMoDuration = 0.45f;
 
         [Header("Medals (final time in seconds)")]
         public float goldTime = 45f;
@@ -54,6 +59,7 @@ namespace Ridgeline
         void Awake()
         {
             Instance = this;
+            Time.timeScale = 1f;
             Time.fixedDeltaTime = 1f / physicsRate;
         }
 
@@ -67,7 +73,11 @@ namespace Ridgeline
             truck.FlipCompleted += OnFlip;
             truck.Crashed += Respawn;
 
-            hud.ShowCenter("Press gas to start");
+            hud.ShowCenter(
+                "<b>Deliver the cargo</b>\n" +
+                $"<size=34>You're hauling {crates.Length} crates. Each one you bring to the finish\n" +
+                $"takes {crateBonusSeconds:0} s off your time. Land smoothly or they'll bounce out!</size>\n\n" +
+                "<size=36>Press gas to start</size>");
             UpdateHud();
         }
 
@@ -115,22 +125,44 @@ namespace Ridgeline
             return local.x > -2.2f && local.x < 0.6f && local.y > -0.3f && local.y < 2.5f;
         }
 
+        bool IsAtRisk(CargoCrate c)
+        {
+            Vector2 local = truck.transform.InverseTransformPoint(c.transform.position);
+            return local.y > cargoRiskHeight;
+        }
+
         void CheckCargo()
         {
+            bool risk = false;
             for (int i = 0; i < crates.Length; i++)
             {
                 var c = crates[i];
                 if (c == null || c.Lost) continue;
-                if (IsAboard(c)) { crateOutTime[i] = 0f; continue; }
+                if (IsAboard(c))
+                {
+                    crateOutTime[i] = 0f;
+                    if (IsAtRisk(c)) risk = true;
+                    continue;
+                }
 
-                crateOutTime[i] += Time.deltaTime;
+                risk = true;
+                crateOutTime[i] += Time.unscaledDeltaTime;
                 if (crateOutTime[i] > cargoLostDelay)
                 {
                     c.Lost = true;
                     hud.Popup("Cargo lost!", Red);
-                    if (cameraRig) cameraRig.Shake(0.15f);
+                    if (cameraRig) cameraRig.Shake(0.2f);
+                    StartCoroutine(SlowMo());
                 }
             }
+            hud.SetCargoWarning(risk);
+        }
+
+        System.Collections.IEnumerator SlowMo()
+        {
+            Time.timeScale = lostSlowMoScale;
+            yield return new WaitForSecondsRealtime(lostSlowMoDuration);
+            Time.timeScale = 1f;
         }
 
         int CratesNotLost()
@@ -213,6 +245,7 @@ namespace Ridgeline
 
         public void Restart()
         {
+            Time.timeScale = 1f;
             var scene = SceneManager.GetActiveScene();
             if (scene.buildIndex >= 0) SceneManager.LoadScene(scene.buildIndex);
             else SceneManager.LoadScene(scene.name);

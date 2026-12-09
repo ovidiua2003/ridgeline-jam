@@ -24,7 +24,39 @@ namespace Ridgeline
 
         public void SetTimer(float t) { if (timerText) timerText.text = FormatTime(t); }
 
-        public void SetCargo(int remaining, int total) { if (cargoText) cargoText.text = $"Cargo  {remaining}/{total}"; }
+        bool cargoWarning;
+        int lastRemaining = -1;
+        float cargoDropFlash = -10f;
+
+        public void SetCargo(int remaining, int total)
+        {
+            if (!cargoText) return;
+            if (lastRemaining >= 0 && remaining < lastRemaining) cargoDropFlash = Time.unscaledTime;
+            lastRemaining = remaining;
+            cargoText.text = $"Cargo  {remaining}/{total}";
+        }
+
+        /// <summary>Flash the cargo counter while a crate is bouncing loose.</summary>
+        public void SetCargoWarning(bool atRisk) => cargoWarning = atRisk;
+
+        void UpdateCargoColor()
+        {
+            if (!cargoText) return;
+            float sinceDrop = Time.unscaledTime - cargoDropFlash;
+            if (sinceDrop < 1.2f)
+            {
+                cargoText.color = new Color(1f, 0.3f, 0.25f);
+                cargoText.rectTransform.localScale = Vector3.one * (1f + 0.3f * Mathf.Max(0f, 1f - sinceDrop / 0.25f));
+                return;
+            }
+            cargoText.rectTransform.localScale = Vector3.one;
+            if (cargoWarning)
+            {
+                float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 18f);
+                cargoText.color = Color.Lerp(Color.white, new Color(1f, 0.6f, 0.15f), pulse);
+            }
+            else cargoText.color = Color.white;
+        }
 
         public void Popup(string msg, Color color)
         {
@@ -45,6 +77,7 @@ namespace Ridgeline
 
         void Update()
         {
+            UpdateCargoColor();
             if (!popupText) return;
             float age = Time.unscaledTime - popupStart;
             if (age >= PopupDuration) { popupText.enabled = false; return; }
