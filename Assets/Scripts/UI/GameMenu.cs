@@ -128,7 +128,7 @@ namespace Ridgeline
         {
             Paused = false;
             Time.timeScale = 1f;
-            LevelSession.Current = LevelId.Random(race.Id.difficulty);
+            LevelSession.Current = LevelId.Random(race.Id.difficulty, LevelSession.NextTheme());
             SceneManager.LoadScene(SceneManager.GetActiveScene().name);
         }
 

@@ -16,6 +16,7 @@ namespace Ridgeline
         InputField codeInput;
         Text codeError;
         RectTransform savedList;
+        Button themeButton;
 
         void Start()
         {
@@ -48,21 +49,44 @@ namespace Ridgeline
             Ui.Label(main, "<b>RIDGELINE</b>", 84, color: Ui.Accent);
             Ui.Label(main, "Haul the cargo. Land it clean.", 28, color: new Color(1f, 1f, 1f, 0.7f));
             Ui.Label(main, "Random level", 30);
+            var themeRow = Ui.Row(main, 60f);
+            var prev = Ui.Button(themeRow, "<", () => CycleTheme(-1), 60f, 30);
+            themeButton = Ui.Button(themeRow, "", () => CycleTheme(1), 60f, 28);
+            var next = Ui.Button(themeRow, ">", () => CycleTheme(1), 60f, 30);
+            prev.GetComponent<LayoutElement>().flexibleWidth = 1f;
+            themeButton.GetComponent<LayoutElement>().flexibleWidth = 5f;
+            next.GetComponent<LayoutElement>().flexibleWidth = 1f;
+            RefreshTheme();
             var row = Ui.Row(main, 72f);
-            Ui.Button(row, "Easy", () => Play(LevelId.Random(Difficulty.Easy)));
-            Ui.Button(row, "Medium", () => Play(LevelId.Random(Difficulty.Medium)));
-            Ui.Button(row, "Hard", () => Play(LevelId.Random(Difficulty.Hard)));
+            Ui.Button(row, "Easy", () => Play(LevelId.Random(Difficulty.Easy, LevelSession.NextTheme())));
+            Ui.Button(row, "Medium", () => Play(LevelId.Random(Difficulty.Medium, LevelSession.NextTheme())));
+            Ui.Button(row, "Hard", () => Play(LevelId.Random(Difficulty.Hard, LevelSession.NextTheme())));
             Ui.Button(main, "Enter level code", () => Show(enterCode));
             Ui.Button(main, "Saved levels", () => Show(saved));
             Ui.Button(main, "Test Track", () => Play(LevelId.TestTrack));
             Ui.Button(main, "Quit", Quit, 56f, 26);
         }
 
+        void CycleTheme(int dir)
+        {
+            // -1 = any theme, then 0..Count-1
+            int n = ThemeInfo.Count + 1;
+            int v = (LevelSession.ThemeChoice + 1 + dir + n) % n;
+            LevelSession.ThemeChoice = v - 1;
+            RefreshTheme();
+        }
+
+        void RefreshTheme()
+        {
+            string name = LevelSession.ThemeChoice < 0 ? "Any theme" : ThemeInfo.Name((ThemeId)LevelSession.ThemeChoice);
+            Ui.SetLabel(themeButton, $"Theme:  <b>{name}</b>");
+        }
+
         void BuildEnterCode()
         {
             enterCode = Ui.Panel(transform, "Enter Code", 620f);
             Ui.Label(enterCode, "<b>Play a level code</b>", 44);
-            Ui.Label(enterCode, "Codes look like RJ-M-7F3K2Q", 26, color: new Color(1f, 1f, 1f, 0.7f));
+            Ui.Label(enterCode, "Codes look like RJ-M-7F3K2Q or RJ-MC-7F3K2Q", 26, color: new Color(1f, 1f, 1f, 0.7f));
             codeInput = Ui.Input(enterCode, "RJ-M-XXXXXX");
             codeInput.onEndEdit.AddListener(_ => { if (UnityEngine.InputSystem.Keyboard.current?.enterKey.wasPressedThisFrame == true) TryPlayCode(); });
             codeError = Ui.Label(enterCode, "", 26, color: new Color(1f, 0.45f, 0.4f));

@@ -1,0 +1,245 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d06f240ac6568b940aff2a941f541fc0, type: 3}
+  m_Name: Moon
+  m_EditorClassIdentifier: Assembly-CSharp::Ridgeline.LevelTheme
+  id: 7
+  groundTop: {fileID: 2100000, guid: 1496fcfed3e6f1943ba4c3fe66b5bed7, type: 2}
+  road: {fileID: 2100000, guid: f801ad01cf4a6bc4ea14844a33d82292, type: 2}
+  slipperyRoad: {fileID: 2100000, guid: 0bf9df04bd82f204babe7bcaa7ee002a, type: 2}
+  cliff: {fileID: 2100000, guid: 28a74a70dc75a304aa17e80edc75cfba, type: 2}
+  roadPhysics: {fileID: 6200000, guid: 4d5e5c93d109fa8459479045841975cd, type: 2}
+  slipperyPhysics: {fileID: 6200000, guid: 722f6c002e8f9b844b6f79dd6afc0b22, type: 2}
+  hills: {fileID: 2100000, guid: 406fd5a8ce5a26947baa9182c3dafe12, type: 2}
+  hillsSide: {fileID: 2100000, guid: 2a21c471667f3de4f983eaeb9358bb2d, type: 2}
+  mountains: {fileID: 2100000, guid: 0b72ff034241cf0489d124390eeff4f4, type: 2}
+  sunColor: {r: 1, g: 1, b: 1, a: 1}
+  sunIntensity: 2.3
+  sunEuler: {x: 32, y: -55, z: 0}
+  ambientSky: {r: 0.22, g: 0.22, b: 0.26, a: 1}
+  ambientEquator: {r: 0.17, g: 0.17, b: 0.19, a: 1}
+  ambientGround: {r: 0.07, g: 0.07, b: 0.08, a: 1}
+  fog: 0
+  fogColor: {r: 0, g: 0, b: 0, a: 1}
+  fogStart: 500
+  fogEnd: 2000
+  skybox: {fileID: 2100000, guid: 7b4886c915144ad44adfafc1371dc77e, type: 2}
+  postProfile: {fileID: 0}
+  gravityScale: 0.45
+  dustColor: {r: 0.75, g: 0.75, b: 0.78, a: 0.6}
+  slipperyDustColor: {r: 0.85, g: 0.85, b: 0.88, a: 0.7}
+  headlights: 0
+  neonLightChance: 0.5
+  neonLightIntensity: 3
+  neonLightRange: 8
+  obstaclePrefab: {fileID: 5473286396156839774, guid: 80e8fdc31f7188648b51971e61924f18, type: 3}
+  scenery:
+  - name: Base
+    prefabs:
+    - {fileID: 919132149155446097, guid: 6f98909e8d1b33a4c8b1f6c0abc5564c, type: 3}
+    - {fileID: 919132149155446097, guid: 48d58ef64290ad243946b2e15aed0251, type: 3}
+    - {fileID: 919132149155446097, guid: afe81cd16c1ebf24a9f3f348af402997, type: 3}
+    - {fileID: 919132149155446097, guid: 33d5b8a76947d754ba9f0b63903a62c6, type: 3}
+    - {fileID: 919132149155446097, guid: 3564004efdb4a3c4b88bb5ea6166eaba, type: 3}
+    - {fileID: 919132149155446097, guid: 1de07b77686205744861d9cae54cdda5, type: 3}
+    - {fileID: 919132149155446097, guid: 461fca3fb98827d41aeaa1e6fa2037d6, type: 3}
+    - {fileID: 919132149155446097, guid: 081f60b5d15946945aa1c38c14eb2c41, type: 3}
+    - {fileID: 919132149155446097, guid: 33fcc52503dc0854dbefb20b56ba76be, type: 3}
+    - {fileID: 919132149155446097, guid: efea6a78399bcfa44ad758ec7b5d2c68, type: 3}
+    z: {x: 9, y: 24}
+    height: {x: 5, y: 9}
+    maxWidth: 30
+    spacing: {x: 14, y: 30}
+    chance: 1
+    sink: 0.05
+    yaw: 1
+    onGround: 1
+    baseY: -12
+    neonSigns: 0
+    lightIntensity: 0
+    lightRange: 9
+    lightColor: {r: 1, g: 0.85, b: 0.6, a: 1}
+  - name: Pylons
+    prefabs:
+    - {fileID: 919132149155446097, guid: 84781c508d9b25440a5a29d2f9695aa7, type: 3}
+    - {fileID: 919132149155446097, guid: 2749c411c6bd02e4c98b25be911cfe50, type: 3}
+    - {fileID: 919132149155446097, guid: d463111a88589ee409ea29a6b4aa2ed7, type: 3}
+    - {fileID: 919132149155446097, guid: 6143d8278484b88418e3b53d79c695e1, type: 3}
+    - {fileID: 919132149155446097, guid: 094663ac3d20c2e4a91ac18927b19782, type: 3}
+    - {fileID: 919132149155446097, guid: 5d87a2ed23fd9ad4cb73c6db4f389740, type: 3}
+    - {fileID: 919132149155446097, guid: d20eb155cb23ee6449489849fe2476d8, type: 3}
+    - {fileID: 919132149155446097, guid: ebaac10f1e2b61444a42c9f83b98da6e, type: 3}
+    z: {x: 6, y: 22}
+    height: {x: 5, y: 9}
+    maxWidth: 30
+    spacing: {x: 18, y: 40}
+    chance: 1
+    sink: 0.02
+    yaw: 1
+    onGround: 1
+    baseY: -12
+    neonSigns: 0
+    lightIntensity: 0
+    lightRange: 9
+    lightColor: {r: 1, g: 0.85, b: 0.6, a: 1}
+  - name: Dishes
+    prefabs:
+    - {fileID: 919132149155446097, guid: 9c2026da512e8dd4985081c1f7f0a8b6, type: 3}
+    - {fileID: 919132149155446097, guid: 47c267c411157da458dacbd34c8b0807, type: 3}
+    - {fileID: 919132149155446097, guid: 4bce15ce8c441c94599e266a8144226e, type: 3}
+    z: {x: 5, y: 14}
+    height: {x: 2, y: 4}
+    maxWidth: 30
+    spacing: {x: 15, y: 35}
+    chance: 1
+    sink: 0.02
+    yaw: 0
+    onGround: 1
+    baseY: -12
+    neonSigns: 0
+    lightIntensity: 0
+    lightRange: 9
+    lightColor: {r: 1, g: 0.85, b: 0.6, a: 1}
+  - name: Craft
+    prefabs:
+    - {fileID: 919132149155446097, guid: f7c79af8f919a754d8e34e2540ae0be0, type: 3}
+    - {fileID: 919132149155446097, guid: 2421ee0aa5ddfa5418169183350ed155, type: 3}
+    - {fileID: 919132149155446097, guid: c5d7479b5cfb7564dbe50bb8b8603f7d, type: 3}
+    - {fileID: 919132149155446097, guid: bd32799480baa404dbc1f271b73a4521, type: 3}
+    z: {x: 5, y: 18}
+    height: {x: 1.8, y: 4}
+    maxWidth: 30
+    spacing: {x: 25, y: 60}
+    chance: 0.7
+    sink: 0.02
+    yaw: 0
+    onGround: 1
+    baseY: -12
+    neonSigns: 0
+    lightIntensity: 0
+    lightRange: 9
+    lightColor: {r: 1, g: 0.85, b: 0.6, a: 1}
+  - name: Rocks
+    prefabs:
+    - {fileID: 919132149155446097, guid: 39649c8843bc7b8439320bb0e164d6e1, type: 3}
+    - {fileID: 919132149155446097, guid: 79d9b65a95984214baf3924822c20738, type: 3}
+    - {fileID: 919132149155446097, guid: 2acc871907be3b344b3ab766bbd84307, type: 3}
+    - {fileID: 919132149155446097, guid: 229dc5be54e068347a5310422b28831f, type: 3}
+    - {fileID: 919132149155446097, guid: 01756c4f4761fbf4a9e149de909d2b24, type: 3}
+    - {fileID: 919132149155446097, guid: 1d2f5c9c0c64d354ea058cd3317603c8, type: 3}
+    - {fileID: 919132149155446097, guid: 3cec59b3018cfa1469ce7fc3ef7ffa89, type: 3}
+    z: {x: 5, y: 24}
+    height: {x: 1.2, y: 3.5}
+    maxWidth: 30
+    spacing: {x: 4, y: 9}
+    chance: 1
+    sink: 0.3
+    yaw: 0
+    onGround: 1
+    baseY: -12
+    neonSigns: 0
+    lightIntensity: 0
+    lightRange: 9
+    lightColor: {r: 1, g: 0.85, b: 0.6, a: 1}
+  - name: Machines
+    prefabs:
+    - {fileID: 919132149155446097, guid: 08b769cd88e3af242ab4b9491652d7c6, type: 3}
+    - {fileID: 919132149155446097, guid: 39c899ba961e9284b930d435b08cb72e, type: 3}
+    - {fileID: 919132149155446097, guid: e0a94cfa3123f46498664377811d9741, type: 3}
+    - {fileID: 919132149155446097, guid: 5982c7abb5254be4296b8dafb8b28091, type: 3}
+    - {fileID: 919132149155446097, guid: 30a4772ea07a53f4684d90bec16d9ce8, type: 3}
+    - {fileID: 919132149155446097, guid: 3c9c9702c10853349ad65610983a8ab7, type: 3}
+    - {fileID: 919132149155446097, guid: 41e5ae3bc6d10f34e90a7cd0b31466df, type: 3}
+    z: {x: 3.4, y: 8}
+    height: {x: 0.8, y: 2}
+    maxWidth: 30
+    spacing: {x: 6, y: 14}
+    chance: 1
+    sink: 0.02
+    yaw: 1
+    onGround: 1
+    baseY: -12
+    neonSigns: 0
+    lightIntensity: 0
+    lightRange: 9
+    lightColor: {r: 1, g: 0.85, b: 0.6, a: 1}
+  - name: Craters
+    prefabs:
+    - {fileID: 919132149155446097, guid: 3f8da740c1076644ebabcc278db132e1, type: 3}
+    - {fileID: 919132149155446097, guid: b2be0a5fca8d3f549bd5960224b5cbc1, type: 3}
+    z: {x: 6, y: 22}
+    height: {x: 0.4, y: 1}
+    maxWidth: 7
+    spacing: {x: 6, y: 14}
+    chance: 1
+    sink: 0.15
+    yaw: 0
+    onGround: 1
+    baseY: -12
+    neonSigns: 0
+    lightIntensity: 0
+    lightRange: 9
+    lightColor: {r: 1, g: 0.85, b: 0.6, a: 1}
+  - name: Small rocks
+    prefabs:
+    - {fileID: 919132149155446097, guid: fd6cd98c7d5bbbc4ca69854977430927, type: 3}
+    - {fileID: 919132149155446097, guid: 02a0bfc1c845ccb4a943369f77343922, type: 3}
+    - {fileID: 919132149155446097, guid: 9ee4be1b71ab5b044a566de0ad1d3eac, type: 3}
+    - {fileID: 919132149155446097, guid: 702c4251c04285c41b0f52d8be8bf42d, type: 3}
+    z: {x: 3.3, y: 6}
+    height: {x: 0.3, y: 0.8}
+    maxWidth: 30
+    spacing: {x: 2, y: 5}
+    chance: 1
+    sink: 0.1
+    yaw: 0
+    onGround: 1
+    baseY: -12
+    neonSigns: 0
+    lightIntensity: 0
+    lightRange: 9
+    lightColor: {r: 1, g: 0.85, b: 0.6, a: 1}
+  - name: Astronauts
+    prefabs:
+    - {fileID: 919132149155446097, guid: 7a10a287564561944bba94591043ef25, type: 3}
+    - {fileID: 919132149155446097, guid: 421d7f4f10b8e6c4cb8d65c924c52fe8, type: 3}
+    z: {x: 4, y: 8}
+    height: {x: 1.7, y: 1.9}
+    maxWidth: 30
+    spacing: {x: 80, y: 160}
+    chance: 0.5
+    sink: 0.02
+    yaw: 3
+    onGround: 1
+    baseY: -12
+    neonSigns: 0
+    lightIntensity: 0
+    lightRange: 9
+    lightColor: {r: 1, g: 0.85, b: 0.6, a: 1}
+  - name: Edge
+    prefabs:
+    - {fileID: 919132149155446097, guid: fd6cd98c7d5bbbc4ca69854977430927, type: 3}
+    - {fileID: 919132149155446097, guid: 3f8da740c1076644ebabcc278db132e1, type: 3}
+    z: {x: -2.85, y: -2.3}
+    height: {x: 0.15, y: 0.3}
+    maxWidth: 1.5
+    spacing: {x: 3, y: 6}
+    chance: 1
+    sink: 0.05
+    yaw: 0
+    onGround: 1
+    baseY: -12
+    neonSigns: 0
+    lightIntensity: 0
+    lightRange: 9
+    lightColor: {r: 1, g: 0.85, b: 0.6, a: 1}
+  neonMaterials: []

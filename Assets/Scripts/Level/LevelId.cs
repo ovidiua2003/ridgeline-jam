@@ -5,26 +5,32 @@ namespace Ridgeline
     public enum Difficulty { Easy, Medium, Hard }
 
     /// <summary>
-    /// Identifies a level: the hand-made Test Track, or a generated level (difficulty + seed).
-    /// Generated levels have a shareable code like "RJ-M-7F3K2Q" that rebuilds the exact same level.
+    /// Identifies a level: the hand-made Test Track, or a generated level (difficulty + theme + seed).
+    /// Generated levels have a shareable code that rebuilds the exact same level:
+    /// "RJ-M-7F3K2Q" (Forest, the original format) or "RJ-MC-7F3K2Q" (second letter = theme).
     /// </summary>
     public struct LevelId
     {
         public bool isTestTrack;
         public Difficulty difficulty;
+        public ThemeId theme;
         public uint seed; // 1 .. 2^30-1 (six base-32 characters)
 
         public static LevelId TestTrack => new LevelId { isTestTrack = true };
 
-        public static LevelId Random(Difficulty d) =>
-            new LevelId { difficulty = d, seed = (uint)UnityEngine.Random.Range(1, 1 << 30) };
+        public static LevelId Random(Difficulty d, ThemeId theme) =>
+            new LevelId { difficulty = d, theme = theme, seed = (uint)UnityEngine.Random.Range(1, 1 << 30) };
 
-        public string Code => isTestTrack ? "TEST-TRACK" : $"RJ-{Letter(difficulty)}-{Base32.Encode(seed)}";
+        public string Code => isTestTrack ? "TEST-TRACK"
+            : theme == ThemeId.Forest ? $"RJ-{Letter(difficulty)}-{Base32.Encode(seed)}"
+            : $"RJ-{Letter(difficulty)}{ThemeInfo.Letter(theme)}-{Base32.Encode(seed)}";
 
         /// <summary>Key for best times / ghosts. Includes the generator version so old saves don't match changed levels.</summary>
-        public string SaveKey => isTestTrack ? "TestTrack" : $"gen{LevelGenerator.Version}_{Letter(difficulty)}_{seed}";
+        public string SaveKey => isTestTrack ? "TestTrack"
+            : theme == ThemeId.Forest ? $"gen{LevelGenerator.Version}_{Letter(difficulty)}_{seed}"
+            : $"gen{LevelGenerator.Version}_{Letter(difficulty)}_{ThemeInfo.Letter(theme)}_{seed}";
 
-        public string Title => isTestTrack ? "Test Track" : $"{difficulty}  ·  {Code}";
+        public string Title => isTestTrack ? "Test Track" : $"{difficulty}  ·  {ThemeInfo.Name(theme)}  ·  {Code}";
 
         static char Letter(Difficulty d) => d == Difficulty.Easy ? 'E' : d == Difficulty.Medium ? 'M' : 'H';
 
@@ -40,6 +46,12 @@ namespace Ridgeline
 
             if (s == "TESTTRACK") { id = TestTrack; return true; }
             if (s.StartsWith("RJ")) s = s.Substring(2);
+            var theme = ThemeId.Forest;
+            if (s.Length == 8)
+            {
+                if (!ThemeInfo.TryFromLetter(s[1], out theme)) return false;
+                s = s[0] + s.Substring(2);
+            }
             if (s.Length != 7) return false;
 
             Difficulty d;
@@ -51,7 +63,7 @@ namespace Ridgeline
                 default: return false;
             }
             if (!Base32.TryDecode(s.Substring(1), out uint seed) || seed == 0) return false;
-            id = new LevelId { difficulty = d, seed = seed };
+            id = new LevelId { difficulty = d, theme = theme, seed = seed };
             return true;
         }
     }
@@ -87,5 +99,10 @@ namespace Ridgeline
     public static class LevelSession
     {
         public static LevelId Current = LevelId.TestTrack;
+
+        /// <summary>Theme picked in the menu for random levels; -1 = any theme.</summary>
+        public static int ThemeChoice = -1;
+
+        public static ThemeId NextTheme() => ThemeChoice < 0 ? ThemeInfo.Random() : (ThemeId)ThemeChoice;
     }
 }

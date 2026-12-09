@@ -18,7 +18,7 @@ namespace Ridgeline
         public const int Version = 1;
 
         const float Step = 0.5f;               // ground point spacing (m)
-        const float Gravity = 9.81f * 1.6f;    // matches the truck's gravity scale
+        const float BaseGravity = 9.81f * 1.6f;  // matches the truck's gravity scale (themes can scale it)
 
         class Params
         {
@@ -62,6 +62,8 @@ namespace Ridgeline
             public LevelData data;
             public StripData strip;
             public float x, y, par;
+            public float gravity = BaseGravity;
+            public float gapScale = 1f;
             public string last = "";
 
             public float R(float a, float b) => a + (float)rnd.NextDouble() * (b - a);
@@ -108,13 +110,18 @@ namespace Ridgeline
         public static LevelData Generate(LevelId id)
         {
             var p = For(id.difficulty);
-            int seed = unchecked((int)id.seed * 7919 + (int)id.difficulty * 104729 + Version * 15485863);
+            // Forest keeps the original formula, so pre-theme codes build exactly the same levels.
+            int seed = unchecked((int)id.seed * 7919 + (int)id.difficulty * 104729 + Version * 15485863
+                                 + (id.theme == ThemeId.Forest ? 0 : (int)id.theme * 7368787));
             var c = new Ctx
             {
                 rnd = new System.Random(seed),
                 p = p,
                 data = new LevelData { title = id.Title, scenerySeed = seed },
             };
+            float g = ThemeInfo.Gravity(id.theme);
+            c.gravity = BaseGravity * g;
+            c.gapScale = g < 1f ? 1.6f : 1f; // low gravity: wider gaps (still sized to the launch speed)
             c.strip = new StripData { surface = Surface.Ground };
             c.data.strips.Add(c.strip);
 
@@ -309,9 +316,9 @@ namespace Ridgeline
             // Landing starts a little lower than the lip
             float drop = c.R(0.5f, 2f);
             float vx = vLaunch * Mathf.Cos(angle), vy = vLaunch * Mathf.Sin(angle);
-            float tAir = (vy + Mathf.Sqrt(vy * vy + 2f * Gravity * drop)) / Gravity;
+            float tAir = (vy + Mathf.Sqrt(vy * vy + 2f * c.gravity * drop)) / c.gravity;
             float reach = vx * tAir;
-            float maxGap = p.maxGap * (big ? 1f : c.R(0.5f, 0.85f));
+            float maxGap = p.maxGap * c.gapScale * (big ? 1f : c.R(0.5f, 0.85f));
             float gap = Mathf.Max(4f, Mathf.Min(maxGap, reach * 0.72f));
 
             c.Gap(gap, c.y - drop);

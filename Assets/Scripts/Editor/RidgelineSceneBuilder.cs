@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -128,6 +129,7 @@ namespace Ridgeline.EditorTools
                 "stump_round", "stump_old", "plant_bush", "grass_large");
             kit.lowProps = NatureProps("grass", "grass_large", "rock_smallA", "rock_smallC", "rock_smallE");
             kit.logStack = NatureProp("log_stack");
+            kit.themes = BuildThemes(kit.logPrefab);
             if (kit.trees.Length == 0) Debug.LogWarning("[Ridgeline] No nature models found in " + NatureDir + "; levels will have no scenery.");
 
             EditorUtility.SetDirty(kit);
@@ -143,6 +145,10 @@ namespace Ridgeline.EditorTools
 
         // ================= Scenes =================
 
+        static Light envSun;
+        static MeshRenderer envHills, envMountains;
+        static Volume envVolume;
+
         static void BuildEnvironment(float backdropLength)
         {
             var sunGO = new GameObject("Sun (golden hour)");
@@ -153,6 +159,7 @@ namespace Ridgeline.EditorTools
             sun.shadows = LightShadows.Soft;
             sunGO.transform.rotation = Quaternion.Euler(28f, -35f, 0f);
             RenderSettings.sun = sun;
+            envSun = sun;
 
             RenderSettings.ambientMode = AmbientMode.Trilight;
             RenderSettings.ambientSkyColor = new Color(0.72f, 0.70f, 0.68f);
@@ -168,6 +175,7 @@ namespace Ridgeline.EditorTools
             var vol = volGO.AddComponent<Volume>();
             vol.isGlobal = true;
             vol.sharedProfile = AssetDatabase.LoadAssetAtPath<VolumeProfile>("Assets/Settings/SampleSceneProfile.asset");
+            envVolume = vol;
 
             var bg = new GameObject("Background").transform;
             var hills = Strip("Hills", bg, Sample(-120f, backdropLength, 2f, x => 7f + 5f * Mathf.Sin(x / 23f) + 2.5f * Mathf.Sin(x / 7.3f + 1f)),
@@ -176,6 +184,8 @@ namespace Ridgeline.EditorTools
             var mountains = Strip("Mountains", bg, Sample(-300f, backdropLength + 300f, 3f, x => 28f + 16f * Mathf.Sin(x / 41f) + 6f * Mathf.Sin(x / 13f + 2f)),
                 mMountains, mMountains, null, false, 4f, -80f);
             mountains.transform.position = new Vector3(0f, -8f, 130f);
+            envHills = hills.GetComponent<MeshRenderer>();
+            envMountains = mountains.GetComponent<MeshRenderer>();
         }
 
         static Camera MakeCamera()
@@ -209,6 +219,7 @@ namespace Ridgeline.EditorTools
             var truck = BuildTruck(new Vector2(0f, 1.6f), out var spec, mPaint, mGlass, mTrim, mTire, mRim, mLight, pTire, pBody);
             var crates = BuildCargo(truck.transform, spec, mCrate, mStrap, pCrate);
             AddTruckAudioAndFx(truck, mParticle);
+            AddHeadlights(truck.transform, spec);
 
             // ---------- Camera ----------
             var cam = MakeCamera();
@@ -250,6 +261,10 @@ namespace Ridgeline.EditorTools
             loader.kit = kit;
             loader.race = race;
             loader.spawnHeight = truck.transform.position.y;
+            loader.sun = envSun;
+            loader.hills = envHills;
+            loader.mountains = envMountains;
+            loader.globalVolume = envVolume;
 
             EditorSceneManager.SaveScene(scene, GameScenePath);
         }
@@ -382,6 +397,469 @@ namespace Ridgeline.EditorTools
             return true;
         }
 
+        // ================= Themes =================
+
+        const string ThemeDir = "Assets/Level/Themes";
+
+        static GameObject[] Art(string folder, Func<string, bool> pred)
+        {
+            string dir = "Assets/Art/" + folder;
+            var list = new List<GameObject>();
+            if (!Directory.Exists(dir)) return list.ToArray();
+            foreach (var f in Directory.GetFiles(dir, "*.fbx"))
+            {
+                string n = Path.GetFileNameWithoutExtension(f);
+                if (!pred(n)) continue;
+                var go = AssetDatabase.LoadAssetAtPath<GameObject>($"{dir}/{n}.fbx");
+                if (go != null) list.Add(go);
+            }
+            list.Sort((a, b) => string.CompareOrdinal(a.name, b.name));
+            return list.ToArray();
+        }
+
+        static GameObject[] Starts(string folder, params string[] prefixes) => Art(folder, n => prefixes.Any(p => n.StartsWith(p)));
+
+        static GameObject[] Ms(params string[] rel) =>
+            rel.Select(r => AssetDatabase.LoadAssetAtPath<GameObject>($"Assets/Art/{r}.fbx")).Where(g => g != null).ToArray();
+
+        static GameObject[] Join(params GameObject[][] sets) => sets.SelectMany(s => s).ToArray();
+
+        static readonly string[] PlatformerColors = { "red", "blue", "green", "yellow" };
+        static GameObject[] Plat(params string[] prefixes) => Join(PlatformerColors.Select(c => Starts("Platformer/" + c, prefixes)).ToArray());
+
+        static PropSet Set(string name, GameObject[] prefabs, float z0, float z1, float h0, float h1, float s0, float s1,
+            float chance = 1f, float sink = 0.1f, YawMode yaw = YawMode.Random) => new PropSet
+        {
+            name = name, prefabs = prefabs, z = new Vector2(z0, z1), height = new Vector2(h0, h1),
+            spacing = new Vector2(s0, s1), chance = chance, sink = sink, yaw = yaw,
+        };
+
+        static PropSet Craters(PropSet s) { s.maxWidth = 7f; return s; }
+
+        static PropSet Lamp(PropSet s, Color c, float intensity, float range)
+        {
+            s.lightColor = c; s.lightIntensity = intensity; s.lightRange = range;
+            return s;
+        }
+
+        static LevelTheme NewTheme(ThemeId id)
+        {
+            string path = $"{ThemeDir}/{id}.asset";
+            var t = AssetDatabase.LoadAssetAtPath<LevelTheme>(path);
+            if (t == null)
+            {
+                t = ScriptableObject.CreateInstance<LevelTheme>();
+                AssetDatabase.CreateAsset(t, path);
+            }
+            t.id = id;
+            t.gravityScale = ThemeInfo.Gravity(id);
+            t.fog = true;
+            t.postProfile = null;
+            t.neonMaterials = null;
+            t.headlights = false;
+            return t;
+        }
+
+        static void SetLight(LevelTheme t, Color sun, float intensity, Vector3 euler, Color sky, Color equator, Color ground,
+            Color fog, float fogStart, float fogEnd, Material skybox)
+        {
+            t.sunColor = sun; t.sunIntensity = intensity; t.sunEuler = euler;
+            t.ambientSky = sky; t.ambientEquator = equator; t.ambientGround = ground;
+            t.fogColor = fog; t.fogStart = fogStart; t.fogEnd = fogEnd;
+            t.skybox = skybox;
+        }
+
+        static void SetGround(LevelTheme t, Material top, Material road, Material slippery, Material cliff, PhysicsMaterial2D roadPhys,
+            PhysicsMaterial2D slipperyPhys, Material hills, Material hillsSide, Material mountains)
+        {
+            t.groundTop = top; t.road = road; t.slipperyRoad = slippery; t.cliff = cliff;
+            t.roadPhysics = roadPhys; t.slipperyPhysics = slipperyPhys;
+            t.hills = hills; t.hillsSide = hillsSide; t.mountains = mountains;
+        }
+
+        static Material Sky(string name, Color tint, Color ground, float exposure, float atmosphere, float sunSize = 0.04f)
+        {
+            string path = $"{ThemeDir}/Sky_{name}.mat";
+            var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (m == null)
+            {
+                var sh = Shader.Find("Skybox/Procedural");
+                if (sh == null) { Debug.LogWarning("[Ridgeline] Skybox/Procedural shader not found; themes keep the default sky."); return null; }
+                m = new Material(sh);
+                AssetDatabase.CreateAsset(m, path);
+            }
+            m.SetColor("_SkyTint", tint);
+            m.SetColor("_GroundColor", ground);
+            m.SetFloat("_Exposure", exposure);
+            m.SetFloat("_AtmosphereThickness", atmosphere);
+            m.SetFloat("_SunSize", sunSize);
+            EditorUtility.SetDirty(m);
+            return m;
+        }
+
+        /// <summary>Unlit material whose colour is pushed above 1 so bloom turns it into a neon glow.</summary>
+        static Material Neon(string name, Color c, float intensity)
+        {
+            string path = $"{MatDir}/{name}.mat";
+            var m = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (m == null || m.shader == null || m.shader.name != "Universal Render Pipeline/Unlit")
+            {
+                if (m != null) AssetDatabase.DeleteAsset(path);
+                var sh = Shader.Find("Universal Render Pipeline/Unlit");
+                if (sh == null) throw new Exception("[Ridgeline] URP Unlit shader not found.");
+                m = new Material(sh);
+                AssetDatabase.CreateAsset(m, path);
+            }
+            var hdr = new Color(c.r * intensity, c.g * intensity, c.b * intensity, 1f);
+            m.SetColor("_BaseColor", hdr);
+            EditorUtility.SetDirty(m);
+            return m;
+        }
+
+        static Material Emissive(string name, Color c, float intensity)
+        {
+            var m = Mat(name, c, 0.5f);
+            m.EnableKeyword("_EMISSION");
+            m.SetColor("_EmissionColor", c * intensity);
+            m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+            EditorUtility.SetDirty(m);
+            return m;
+        }
+
+        static VolumeProfile PostProfile(string name, float bloom, float threshold)
+        {
+            string path = $"{ThemeDir}/Post_{name}.asset";
+            if (AssetDatabase.LoadAssetAtPath<VolumeProfile>(path) == null)
+                AssetDatabase.CopyAsset("Assets/Settings/SampleSceneProfile.asset", path);
+            var p = AssetDatabase.LoadAssetAtPath<VolumeProfile>(path);
+            if (p != null && p.TryGet<Bloom>(out var b))
+            {
+                b.intensity.Override(bloom);
+                b.threshold.Override(threshold);
+                EditorUtility.SetDirty(p);
+            }
+            return p;
+        }
+
+        /// <summary>A rolling physics obstacle (0.3 m radius, like the logs) dressed with any model fitted to size.</summary>
+        static GameObject ObstacleObject(string name, GameObject model, Vector3 size, Quaternion rot, PhysicsMaterial2D phys,
+            AudioClip[] clips, float mass)
+        {
+            var go = new GameObject(name);
+            var rb = go.AddComponent<Rigidbody2D>();
+            rb.mass = mass;
+            rb.gravityScale = Gravity;
+            rb.interpolation = RigidbodyInterpolation2D.Interpolate;
+            var cc = go.AddComponent<CircleCollider2D>();
+            cc.radius = 0.3f;
+            cc.sharedMaterial = phys;
+
+            var fit = new GameObject("Visual").transform;
+            fit.SetParent(go.transform, false);
+            if (model != null)
+            {
+                var vis = new GameObject("Rotate").transform;
+                vis.SetParent(fit, false);
+                vis.localRotation = rot;
+                var m = (GameObject)PrefabUtility.InstantiatePrefab(model, vis);
+                m.transform.localPosition = Vector3.zero;
+                foreach (var c in m.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(c);
+                var b = PropBounds(m);
+                fit.localScale = new Vector3(size.x / Mathf.Max(0.01f, b.size.x), size.y / Mathf.Max(0.01f, b.size.y), size.z / Mathf.Max(0.01f, b.size.z));
+                b = PropBounds(m);
+                fit.position -= b.center - go.transform.position;
+            }
+            else Cyl("Fallback", fit, Vector3.zero, new Vector3(90f, 0f, 0f), new Vector3(0.6f, size.z * 0.5f, 0.6f), mLog);
+
+            var snd = go.AddComponent<ImpactSound>();
+            snd.clips = clips;
+            snd.minSpeed = 0.8f;
+            snd.fullVolumeSpeed = 7f;
+            snd.volume = 0.85f;
+            snd.pitchRange = new Vector2(0.85f, 1.1f);
+            return go;
+        }
+
+        static LevelTheme[] BuildThemes(GameObject logPrefab)
+        {
+            EnsureFolder("Assets/Level", "Themes");
+            var barrel = SavePrefab(ObstacleObject("Barrel", Ms("Space/barrel").FirstOrDefault(), new Vector3(0.6f, 0.6f, 0.9f),
+                Quaternion.Euler(90f, 0f, 0f), Phys("Metal", 0.5f, 0.05f), Clips("metal_hit_"), 0.7f), "Obstacle_Barrel");
+            var ball = SavePrefab(ObstacleObject("Ball", Ms("Platformer/red/ball_red").FirstOrDefault(), new Vector3(0.6f, 0.6f, 0.6f),
+                Quaternion.identity, Phys("Bouncy", 0.4f, 0.55f), Clips("wood_knock_"), 0.35f), "Obstacle_Ball");
+
+            var edgeLow = new Vector2(-2.85f, -2.3f);
+            var themes = new List<LevelTheme>();
+
+            // ---------- Forest ----------
+            {
+                var t = NewTheme(ThemeId.Forest);
+                SetGround(t, mGrass, mGround, mMud, mCliff, pGround, pMud, mHills, mHillsSide, mMountains);
+                SetLight(t, new Color(1f, 0.85f, 0.68f), 1.8f, new Vector3(28f, -35f, 0f), new Color(0.72f, 0.70f, 0.68f), new Color(0.60f, 0.52f, 0.45f),
+                    new Color(0.24f, 0.21f, 0.19f), new Color(0.86f, 0.76f, 0.62f), 35f, 220f,
+                    Sky("Forest", new Color(0.5f, 0.5f, 0.5f), new Color(0.37f, 0.35f, 0.34f), 1.3f, 1f));
+                t.dustColor = new Color(0.78f, 0.68f, 0.52f, 0.5f); t.slipperyDustColor = new Color(0.22f, 0.15f, 0.09f, 0.95f);
+                t.obstaclePrefab = logPrefab;
+                t.scenery = new[]
+                {
+                    Set("Trees", Join(Starts("Nature", "tree_pine"), Ms("Nature/tree_detailed", "Nature/tree_oak", "Nature/tree_default", "Nature/tree_fat"),
+                        Starts("KayKitForest", "Tree_1_", "Tree_2_", "Tree_3_", "Tree_4_")), 5.5f, 24.5f, 6f, 12f, 1.4f, 3.2f, 0.8f, 0.25f),
+                    Set("Boulders", Join(Starts("Nature", "rock_large"), Starts("KayKitForest", "Rock_1_")), 5f, 24f, 1.2f, 2.8f, 5f, 11f, 1f, 0.3f),
+                    Set("Rock spires", Starts("Nature", "rock_tall"), 8f, 24f, 2f, 4.5f, 15f, 35f, 1f, 0.3f),
+                    Set("Bushes", Join(Starts("Nature", "plant_bush"), Starts("KayKitForest", "Bush_")), 3.6f, 12f, 0.8f, 1.6f, 3f, 7f),
+                    Set("Small", Join(Starts("Nature", "rock_small", "stump_"), Ms("Nature/grass_large"), Starts("KayKitForest", "Grass_1_")), 3.3f, 5.2f, 0.3f, 0.9f, 1.5f, 4f),
+                    Set("Edge grass", Join(Ms("Nature/grass", "Nature/grass_large"), Starts("KayKitForest", "Grass_2_")), edgeLow.x, edgeLow.y, 0.2f, 0.45f, 2f, 5f, 1f, 0.05f),
+                };
+                themes.Add(t);
+            }
+
+            // ---------- Autumn ----------
+            {
+                var t = NewTheme(ThemeId.Autumn);
+                SetGround(t, Mat("T_Autumn_Grass", new Color(0.58f, 0.45f, 0.20f)), Mat("T_Autumn_Road", new Color(0.47f, 0.33f, 0.20f)), mMud, mCliff,
+                    pGround, pMud, Mat("T_Autumn_Hills", new Color(0.62f, 0.42f, 0.22f)), Mat("T_Autumn_HillsSide", new Color(0.50f, 0.34f, 0.20f)),
+                    Mat("T_Autumn_Mountains", new Color(0.55f, 0.50f, 0.55f)));
+                SetLight(t, new Color(1f, 0.78f, 0.55f), 1.7f, new Vector3(22f, -40f, 0f), new Color(0.75f, 0.65f, 0.55f), new Color(0.60f, 0.48f, 0.36f),
+                    new Color(0.25f, 0.20f, 0.15f), new Color(0.90f, 0.70f, 0.50f), 30f, 200f,
+                    Sky("Autumn", new Color(0.7f, 0.5f, 0.4f), new Color(0.4f, 0.32f, 0.25f), 1.2f, 1.3f));
+                t.dustColor = new Color(0.70f, 0.55f, 0.38f, 0.5f); t.slipperyDustColor = new Color(0.22f, 0.15f, 0.09f, 0.95f);
+                t.obstaclePrefab = logPrefab;
+                t.scenery = new[]
+                {
+                    Set("Fall trees", Join(Art("Nature", n => n.StartsWith("tree_") && n.EndsWith("_fall") && !n.Contains("blocks")),
+                        Starts("KayKitForest", "Tree_Bare_")), 5.5f, 24.5f, 5.5f, 11f, 1.4f, 3.2f, 0.8f, 0.25f),
+                    Set("Boulders", Join(Starts("Nature", "rock_large"), Starts("KayKitForest", "Rock_2_")), 5f, 24f, 1.2f, 2.6f, 6f, 12f, 1f, 0.3f),
+                    Set("Bushes", Starts("Nature", "plant_bush"), 3.6f, 12f, 0.7f, 1.4f, 4f, 9f),
+                    Set("Forest floor", Starts("Nature", "mushroom_", "stump_", "rock_small"), 3.3f, 6f, 0.3f, 0.9f, 1.5f, 4f),
+                    Set("Edge", Join(Starts("Nature", "mushroom_"), Ms("Nature/grass")), edgeLow.x, edgeLow.y, 0.2f, 0.4f, 2.5f, 6f, 1f, 0.05f),
+                };
+                themes.Add(t);
+            }
+
+            // ---------- Dark Pine ----------
+            {
+                var t = NewTheme(ThemeId.DarkPine);
+                SetGround(t, Mat("T_Pine_Grass", new Color(0.20f, 0.30f, 0.18f)), Mat("T_Pine_Road", new Color(0.35f, 0.30f, 0.25f)), mMud,
+                    Mat("T_Pine_Cliff", new Color(0.30f, 0.30f, 0.32f)), pGround, pMud, Mat("T_Pine_Hills", new Color(0.18f, 0.26f, 0.22f)),
+                    Mat("T_Pine_HillsSide", new Color(0.15f, 0.20f, 0.18f)), Mat("T_Pine_Mountains", new Color(0.35f, 0.40f, 0.48f)));
+                SetLight(t, new Color(0.78f, 0.86f, 1f), 1.15f, new Vector3(35f, -30f, 0f), new Color(0.50f, 0.58f, 0.65f), new Color(0.38f, 0.42f, 0.45f),
+                    new Color(0.12f, 0.13f, 0.14f), new Color(0.55f, 0.62f, 0.68f), 18f, 140f,
+                    Sky("Pine", new Color(0.45f, 0.55f, 0.65f), new Color(0.3f, 0.32f, 0.34f), 1.0f, 1.6f));
+                t.dustColor = new Color(0.55f, 0.5f, 0.42f, 0.45f); t.slipperyDustColor = new Color(0.18f, 0.13f, 0.08f, 0.95f);
+                t.obstaclePrefab = logPrefab;
+                t.scenery = new[]
+                {
+                    Set("Dark pines", Join(Art("Nature", n => n.StartsWith("tree_") && (n.EndsWith("_dark") || n.EndsWith("_darkh")) && !n.Contains("blocks")),
+                        Starts("Nature", "tree_pine")), 5.5f, 24.5f, 7f, 14f, 1.2f, 2.8f, 0.85f, 0.25f),
+                    Set("Grey boulders", Join(Starts("Nature", "stone_large"), Starts("KayKitForest", "Rock_3_")), 5f, 24f, 1.2f, 3f, 5f, 11f, 1f, 0.3f),
+                    Set("Stone spires", Starts("Nature", "stone_tall"), 8f, 24f, 2.5f, 5f, 14f, 30f, 1f, 0.3f),
+                    Set("Forest floor", Starts("Nature", "mushroom_", "stump_old", "stone_small"), 3.3f, 6f, 0.3f, 0.9f, 1.5f, 4f),
+                    Set("Edge", Join(Ms("Nature/grass"), Starts("KayKitForest", "Grass_2_")), edgeLow.x, edgeLow.y, 0.2f, 0.4f, 2f, 5f, 1f, 0.05f),
+                };
+                themes.Add(t);
+            }
+
+            // ---------- Desert Canyon ----------
+            {
+                var t = NewTheme(ThemeId.Desert);
+                SetGround(t, Mat("T_Desert_Sand", new Color(0.86f, 0.72f, 0.48f)), Mat("T_Desert_Road", new Color(0.72f, 0.56f, 0.36f)),
+                    Mat("T_Desert_DeepSand", new Color(0.92f, 0.80f, 0.58f), 0.05f), Mat("T_Desert_Cliff", new Color(0.74f, 0.48f, 0.30f)),
+                    Phys("Hardpack", 0.95f, 0f), Phys("Sand", 0.55f, 0f), Mat("T_Desert_Hills", new Color(0.82f, 0.60f, 0.40f)),
+                    Mat("T_Desert_HillsSide", new Color(0.70f, 0.48f, 0.32f)), Mat("T_Desert_Mountains", new Color(0.75f, 0.60f, 0.55f)));
+                SetLight(t, new Color(1f, 0.93f, 0.78f), 2.0f, new Vector3(50f, -30f, 0f), new Color(0.85f, 0.78f, 0.70f), new Color(0.75f, 0.62f, 0.48f),
+                    new Color(0.35f, 0.28f, 0.20f), new Color(0.95f, 0.86f, 0.70f), 60f, 320f,
+                    Sky("Desert", new Color(0.55f, 0.6f, 0.75f), new Color(0.6f, 0.5f, 0.4f), 1.4f, 0.8f));
+                t.dustColor = new Color(0.90f, 0.78f, 0.55f, 0.55f); t.slipperyDustColor = new Color(0.95f, 0.85f, 0.60f, 0.7f);
+                t.obstaclePrefab = logPrefab;
+                t.scenery = new[]
+                {
+                    Set("Mesas", Ms("Nature/cliff_large_rock", "Nature/cliff_rock", "Nature/cliff_block_rock", "Nature/cliff_half_rock"),
+                        15f, 25f, 6f, 14f, 14f, 30f, 1f, 0.3f, YawMode.Quarter),
+                    Set("Rock spires", Starts("Nature", "rock_tall"), 6f, 24f, 3f, 8f, 8f, 18f, 1f, 0.3f),
+                    Set("Saguaros", Ms("Nature/cactus_tall"), 4f, 22f, 2.5f, 5.5f, 4f, 9f, 0.9f, 0.1f),
+                    Set("Boulders", Join(Starts("Nature", "rock_large"), Starts("KayKitForest", "Rock_3_")), 5f, 24f, 1f, 2.5f, 5f, 10f, 1f, 0.3f),
+                    Set("Oasis palms", Starts("Nature", "tree_palm"), 8f, 20f, 5f, 9f, 40f, 90f, 0.6f, 0.2f),
+                    Set("Small", Join(Ms("Nature/cactus_short"), Starts("Nature", "rock_small")), 3.3f, 6f, 0.3f, 0.9f, 2f, 5f),
+                    Set("Edge pebbles", Starts("Nature", "rock_small"), edgeLow.x, edgeLow.y, 0.15f, 0.3f, 3f, 6f, 1f, 0.05f),
+                };
+                themes.Add(t);
+            }
+
+            // ---------- Snow ----------
+            {
+                var t = NewTheme(ThemeId.Snow);
+                SetGround(t, Mat("T_Snow", new Color(0.92f, 0.94f, 0.97f), 0.35f), Mat("T_Snow_Road", new Color(0.74f, 0.77f, 0.82f), 0.3f),
+                    Mat("T_Ice", new Color(0.68f, 0.84f, 0.95f), 0.92f), Mat("T_Snow_Cliff", new Color(0.52f, 0.55f, 0.60f)),
+                    Phys("PackedSnow", 0.85f, 0f), Phys("Ice", 0.12f, 0f), Mat("T_Snow_Hills", new Color(0.88f, 0.90f, 0.95f)),
+                    Mat("T_Snow_HillsSide", new Color(0.60f, 0.63f, 0.68f)), Mat("T_Snow_Mountains", new Color(0.80f, 0.85f, 0.92f)));
+                SetLight(t, new Color(0.95f, 0.97f, 1f), 1.5f, new Vector3(30f, -40f, 0f), new Color(0.80f, 0.85f, 0.92f), new Color(0.70f, 0.74f, 0.80f),
+                    new Color(0.50f, 0.52f, 0.55f), new Color(0.85f, 0.90f, 0.95f), 30f, 180f,
+                    Sky("Snow", new Color(0.6f, 0.65f, 0.75f), new Color(0.7f, 0.72f, 0.75f), 1.3f, 1f));
+                t.dustColor = new Color(0.95f, 0.97f, 1f, 0.7f); t.slipperyDustColor = new Color(0.85f, 0.93f, 1f, 0.5f);
+                t.obstaclePrefab = logPrefab;
+                t.scenery = new[]
+                {
+                    Set("Snowy firs", Starts("Holiday", "tree-snow"), 5.5f, 24.5f, 5f, 11f, 1.6f, 3.6f, 0.85f, 0.25f),
+                    Set("Bare trees", Starts("KayKitForest", "Tree_Bare_"), 6f, 24f, 5f, 9f, 8f, 16f, 0.7f, 0.2f),
+                    Set("Rocks", Join(Ms("Holiday/rocks-large", "Holiday/rocks-medium"), Starts("Nature", "stone_large")), 5f, 24f, 1f, 2.5f, 5f, 10f, 1f, 0.3f),
+                    Set("Drifts", Ms("Holiday/snow-pile", "Holiday/snow-bunker"), 3.6f, 14f, 0.8f, 1.6f, 4f, 9f, 1f, 0.15f),
+                    Set("Camp bits", Ms("Holiday/lantern", "Holiday/bench", "Holiday/bench-short", "Holiday/sled", "Holiday/sled-long"),
+                        3.4f, 6f, 0.6f, 1.2f, 12f, 30f, 0.7f),
+                    Set("Snowmen", Ms("Holiday/snowman", "Holiday/snowman-hat"), 4f, 10f, 1.4f, 1.9f, 50f, 110f, 0.6f, 0.05f, YawMode.FacingCamera),
+                    Set("Edge", Ms("Holiday/rocks-small", "Holiday/snow-pile"), edgeLow.x, edgeLow.y, 0.2f, 0.4f, 3f, 6f, 1f, 0.05f),
+                };
+                themes.Add(t);
+            }
+
+            // Shared city sets
+            var buildings = Starts("CityIndustrial", "building-");
+            var streetLights = Ms("CityRoads/light-curved", "CityRoads/light-square", "CityRoads/light-square-double", "CityRoads/electricity-pole");
+
+            // ---------- Industrial City ----------
+            {
+                var t = NewTheme(ThemeId.City);
+                SetGround(t, Mat("T_City_Pavement", new Color(0.58f, 0.58f, 0.56f)), Mat("T_City_Asphalt", new Color(0.17f, 0.17f, 0.19f), 0.25f),
+                    Mat("T_City_Oil", new Color(0.04f, 0.04f, 0.06f), 0.95f, 0.3f), Mat("T_City_Concrete", new Color(0.46f, 0.46f, 0.47f)),
+                    Phys("Asphalt", 1.15f, 0f), Phys("Oil", 0.35f, 0f), Mat("T_City_Embankment", new Color(0.42f, 0.44f, 0.46f)),
+                    Mat("T_City_EmbankmentSide", new Color(0.36f, 0.37f, 0.39f)), Mat("T_City_Far", new Color(0.55f, 0.60f, 0.68f)));
+                SetLight(t, new Color(1f, 0.96f, 0.9f), 1.6f, new Vector3(40f, -35f, 0f), new Color(0.72f, 0.74f, 0.78f), new Color(0.58f, 0.58f, 0.60f),
+                    new Color(0.25f, 0.25f, 0.26f), new Color(0.76f, 0.78f, 0.82f), 40f, 260f,
+                    Sky("City", new Color(0.5f, 0.55f, 0.6f), new Color(0.42f, 0.42f, 0.43f), 1.25f, 1.2f));
+                t.dustColor = new Color(0.7f, 0.7f, 0.7f, 0.4f); t.slipperyDustColor = new Color(0.08f, 0.08f, 0.1f, 0.8f);
+                t.obstaclePrefab = barrel;
+                var skyline = Set("Skyline", buildings, 38f, 75f, 25f, 45f, 8f, 16f, 1f, 0f, YawMode.Quarter);
+                skyline.onGround = false; skyline.baseY = -10f;
+                t.scenery = new[]
+                {
+                    Set("Factories", buildings, 10f, 24f, 8f, 18f, 6f, 11f, 1f, 0.05f, YawMode.Quarter),
+                    Set("Landmarks", Ms("CityIndustrial/water-tower", "CityIndustrial/chimney-large", "CityIndustrial/chimney-medium",
+                        "CityIndustrial/detail-tank-large", "CityIndustrial/windmill"), 12f, 24f, 9f, 16f, 25f, 55f, 1f, 0.05f, YawMode.Quarter),
+                    skyline,
+                    Set("Yard", Join(Starts("CityIndustrial", "shipping-container-", "solar-panel-"), Ms("CityIndustrial/detail-tank", "CityRoads/dumpster")),
+                        4f, 9f, 1.4f, 3f, 6f, 14f, 1f, 0.02f, YawMode.Quarter),
+                    Set("Parked cars", Ms("Vehicles/sedan", "Vehicles/suv", "Vehicles/van", "Vehicles/delivery", "Vehicles/taxi", "Vehicles/police",
+                        "Vehicles/garbage-truck", "Vehicles/truck-flat"), 3.7f, 5.5f, 1.5f, 2.4f, 7f, 16f, 0.8f, 0.02f, YawMode.AlongRoad),
+                    Set("Street lights", streetLights, 3.25f, 3.35f, 6f, 8f, 16f, 22f, 1f, 0.02f, YawMode.FacingCamera),
+                    Set("Roadworks", Ms("CityRoads/construction-barrier", "CityRoads/construction-cone", "CityRoads/construction-light",
+                        "CityRoads/construction-fence", "CityRoads/road-sign-stop", "CityRoads/road-sign-warning", "CityRoads/road-sign-street",
+                        "CityRoads/traffic-light"), 3.3f, 5f, 0.6f, 1.8f, 8f, 18f, 0.7f, 0.02f, YawMode.Quarter),
+                    Set("Edge cones", Ms("CityRoads/construction-cone"), edgeLow.x, edgeLow.y, 0.45f, 0.6f, 10f, 25f, 0.5f, 0.02f),
+                };
+                themes.Add(t);
+            }
+
+            // ---------- Neon City ----------
+            {
+                var t = NewTheme(ThemeId.Neon);
+                SetGround(t, Mat("T_Neon_Pavement", new Color(0.12f, 0.12f, 0.15f), 0.6f), Mat("T_Neon_Asphalt", new Color(0.05f, 0.05f, 0.07f), 0.9f, 0.15f),
+                    Mat("T_Neon_Puddle", new Color(0.03f, 0.03f, 0.07f), 0.98f, 0.3f), Mat("T_Neon_Concrete", new Color(0.13f, 0.12f, 0.16f)),
+                    Phys("WetAsphalt", 0.95f, 0f), Phys("Puddle", 0.5f, 0f), Mat("T_Neon_Embankment", new Color(0.08f, 0.06f, 0.12f)),
+                    Mat("T_Neon_Embankment", new Color(0.08f, 0.06f, 0.12f)), Mat("T_Neon_Far", new Color(0.12f, 0.07f, 0.18f)));
+                SetLight(t, new Color(0.55f, 0.6f, 1f), 0.5f, new Vector3(45f, -30f, 0f), new Color(0.36f, 0.26f, 0.55f), new Color(0.26f, 0.16f, 0.36f),
+                    new Color(0.08f, 0.06f, 0.12f), new Color(0.22f, 0.07f, 0.28f), 22f, 180f,
+                    Sky("Neon", new Color(0.35f, 0.1f, 0.5f), new Color(0.05f, 0.03f, 0.08f), 0.35f, 0.5f, 0f));
+                t.postProfile = PostProfile("Neon", 2.2f, 0.9f);
+                t.headlights = true;
+                t.neonLightChance = 0.5f;
+                t.neonLightIntensity = 3f;
+                t.neonLightRange = 8f;
+                t.neonMaterials = new[]
+                {
+                    Neon("T_Neon_Magenta", new Color(1f, 0.1f, 0.75f), 4f), Neon("T_Neon_Cyan", new Color(0.1f, 0.85f, 1f), 4f),
+                    Neon("T_Neon_Yellow", new Color(1f, 0.8f, 0.15f), 3.5f), Neon("T_Neon_Green", new Color(0.3f, 1f, 0.45f), 3.5f),
+                };
+                t.dustColor = new Color(0.3f, 0.25f, 0.4f, 0.35f); t.slipperyDustColor = new Color(0.2f, 0.25f, 0.4f, 0.6f);
+                t.obstaclePrefab = barrel;
+                var towers = Set("Towers", buildings, 10f, 24f, 9f, 20f, 6f, 11f, 1f, 0.05f, YawMode.Quarter);
+                towers.neonSigns = true;
+                var skyline = Set("Skyline", buildings, 38f, 75f, 28f, 50f, 7f, 14f, 1f, 0f, YawMode.Quarter);
+                skyline.onGround = false; skyline.baseY = -10f; skyline.neonSigns = true;
+                t.scenery = new[]
+                {
+                    towers, skyline,
+                    Set("Tech pylons", Starts("SciFi", "Column_"), 4f, 12f, 4f, 8f, 14f, 28f, 1f, 0.02f, YawMode.Quarter),
+                    Set("Street tech", Ms("SciFi/Prop_Light_Floor", "SciFi/Prop_Vent_Big", "SciFi/Prop_Vent_Wide", "SciFi/Prop_Crate3", "SciFi/Prop_Crate4",
+                        "SciFi/Prop_Barrel_Large", "SciFi/Prop_Computer", "SciFi/Prop_AccessPoint"), 3.3f, 6f, 0.6f, 1.6f, 4f, 10f, 1f, 0.02f, YawMode.Quarter),
+                    Set("Parked cars", Ms("Vehicles/taxi", "Vehicles/police", "Vehicles/sedan-sports", "Vehicles/suv-luxury", "Vehicles/van"),
+                        3.7f, 5.5f, 1.5f, 2.2f, 8f, 18f, 0.8f, 0.02f, YawMode.AlongRoad),
+                    Set("Containers", Starts("CityIndustrial", "shipping-container-"), 5f, 10f, 2.3f, 3f, 10f, 20f, 1f, 0.02f, YawMode.Quarter),
+                    Lamp(Set("Street lights", Ms("CityRoads/light-square", "CityRoads/light-curved"), 3.25f, 3.35f, 6f, 8f, 16f, 22f, 1f, 0.02f, YawMode.FacingCamera),
+                        new Color(1f, 0.8f, 0.55f), 5f, 11f),
+                    Set("Edge lights", Ms("SciFi/Prop_Light_Floor"), edgeLow.x, edgeLow.y, 0.25f, 0.4f, 6f, 12f, 0.7f, 0.02f),
+                };
+                themes.Add(t);
+            }
+
+            // ---------- Moon Base ----------
+            {
+                var t = NewTheme(ThemeId.Moon);
+                SetGround(t, Mat("T_Moon_Regolith", new Color(0.50f, 0.50f, 0.52f)), Mat("T_Moon_Track", new Color(0.62f, 0.62f, 0.63f)),
+                    Mat("T_Moon_Dust", new Color(0.72f, 0.72f, 0.74f)), Mat("T_Moon_Rock", new Color(0.33f, 0.33f, 0.35f)),
+                    pGround, Phys("MoonDust", 0.5f, 0f), Mat("T_Moon_Hills", new Color(0.42f, 0.42f, 0.44f)),
+                    Mat("T_Moon_HillsSide", new Color(0.30f, 0.30f, 0.32f)), Mat("T_Moon_Far", new Color(0.36f, 0.36f, 0.38f)));
+                SetLight(t, Color.white, 2.3f, new Vector3(32f, -55f, 0f), new Color(0.22f, 0.22f, 0.26f), new Color(0.17f, 0.17f, 0.19f),
+                    new Color(0.07f, 0.07f, 0.08f), Color.black, 500f, 2000f,
+                    Sky("Moon", Color.black, new Color(0.05f, 0.05f, 0.05f), 0.15f, 0f, 0.03f));
+                t.fog = false;
+                t.dustColor = new Color(0.75f, 0.75f, 0.78f, 0.6f); t.slipperyDustColor = new Color(0.85f, 0.85f, 0.88f, 0.7f);
+                t.obstaclePrefab = barrel;
+                t.scenery = new[]
+                {
+                    Set("Base", Join(Starts("Space", "hangar_"), Ms("Space/structure_detailed", "Space/structure_closed", "Space/satelliteDish_large")),
+                        9f, 24f, 5f, 9f, 14f, 30f, 1f, 0.05f, YawMode.Quarter),
+                    Set("Pylons", Starts("SciFi", "Column_"), 6f, 22f, 5f, 9f, 18f, 40f, 1f, 0.02f, YawMode.Quarter),
+                    Set("Dishes", Ms("Space/satelliteDish", "Space/satelliteDish_detailed", "Space/machine_wireless"), 5f, 14f, 2f, 4f, 15f, 35f, 1f, 0.02f),
+                    Set("Craft", Ms("Space/craft_cargoA", "Space/craft_cargoB", "Space/craft_miner", "Space/rover"), 5f, 18f, 1.8f, 4f, 25f, 60f, 0.7f, 0.02f),
+                    Set("Rocks", Join(Ms("Space/rock_largeA", "Space/rock_largeB", "Space/meteor", "Space/meteor_detailed", "Space/meteor_half"),
+                        Starts("Space", "rock_crystalsLarge")), 5f, 24f, 1.2f, 3.5f, 4f, 9f, 1f, 0.3f),
+                    Set("Machines", Ms("Space/machine_generator", "Space/machine_generatorLarge", "Space/machine_barrelLarge", "Space/barrels",
+                        "SciFi/Prop_Crate3", "SciFi/Prop_Crate4", "SciFi/Prop_Barrel_Large"), 3.4f, 8f, 0.8f, 2f, 6f, 14f, 1f, 0.02f, YawMode.Quarter),
+                    Craters(Set("Craters", Ms("Space/crater", "Space/craterLarge"), 6f, 22f, 0.4f, 1f, 6f, 14f, 1f, 0.15f)),
+                    Set("Small rocks", Ms("Space/rocks_smallA", "Space/rocks_smallB", "Space/rock", "Space/rock_crystals"), 3.3f, 6f, 0.3f, 0.8f, 2f, 5f),
+                    Set("Astronauts", Ms("Space/astronautA", "Space/astronautB"), 4f, 8f, 1.7f, 1.9f, 80f, 160f, 0.5f, 0.02f, YawMode.FacingCamera),
+                    Set("Edge", Ms("Space/rocks_smallA", "Space/crater"), edgeLow.x, edgeLow.y, 0.15f, 0.3f, 3f, 6f, 1f, 0.05f),
+                };
+                themes.Add(t);
+            }
+
+            // ---------- Stunt Park ----------
+            {
+                var t = NewTheme(ThemeId.Stunt);
+                SetGround(t, Mat("T_Stunt_Turf", new Color(0.28f, 0.66f, 0.32f)), Mat("T_Stunt_Track", new Color(0.33f, 0.38f, 0.52f)),
+                    Mat("T_Stunt_Grease", new Color(0.95f, 0.80f, 0.25f), 0.8f), Mat("T_Stunt_Concrete", new Color(0.86f, 0.86f, 0.90f)),
+                    Phys("Track", 1.1f, 0f), Phys("Grease", 0.35f, 0.05f), Mat("T_Stunt_Hills", new Color(0.35f, 0.62f, 0.38f)),
+                    Mat("T_Stunt_HillsSide", new Color(0.28f, 0.50f, 0.30f)), Mat("T_Stunt_Far", new Color(0.55f, 0.65f, 0.85f)));
+                SetLight(t, new Color(1f, 0.98f, 0.95f), 1.7f, new Vector3(45f, -30f, 0f), new Color(0.80f, 0.85f, 0.90f), new Color(0.65f, 0.68f, 0.70f),
+                    new Color(0.30f, 0.32f, 0.30f), new Color(0.78f, 0.88f, 0.98f), 70f, 320f,
+                    Sky("Stunt", new Color(0.45f, 0.6f, 0.85f), new Color(0.45f, 0.5f, 0.45f), 1.35f, 0.9f));
+                t.dustColor = new Color(0.6f, 0.7f, 0.6f, 0.4f); t.slipperyDustColor = new Color(1f, 0.9f, 0.4f, 0.6f);
+                t.obstaclePrefab = ball;
+                t.scenery = new[]
+                {
+                    Set("Structures", Join(Ms("Platformer/neutral/structure_A", "Platformer/neutral/structure_B", "Platformer/neutral/structure_C",
+                        "Platformer/neutral/pillar_2x2x8", "Platformer/neutral/pillar_1x1x8"), Plat("arch_tall_", "arch_wide_")),
+                        8f, 24f, 5f, 10f, 8f, 18f, 1f, 0.02f, YawMode.Quarter),
+                    Set("Blocks", Plat("platform_4x4x4_", "platform_6x2x4_", "platform_2x2x2_", "platform_decorative_", "bracing_large_"),
+                        5f, 24f, 1.5f, 4f, 4f, 9f, 1f, 0.02f, YawMode.Quarter),
+                    Set("Flags", Plat("flag_"), 3.4f, 5f, 2.5f, 4f, 7f, 14f, 1f, 0.02f),
+                    Set("Barriers", Plat("barrier_", "signage_arrow_stand_", "cone_"), 3.3f, 5.5f, 0.5f, 1.4f, 4f, 10f, 1f, 0.02f, YawMode.Quarter),
+                    Set("Hoops", Plat("hoop_"), 6f, 18f, 2.5f, 4f, 25f, 50f, 0.6f, 0.02f),
+                    Set("Edge cones", Plat("cone_"), edgeLow.x, edgeLow.y, 0.35f, 0.55f, 6f, 14f, 0.7f, 0.02f),
+                };
+                themes.Add(t);
+            }
+
+            foreach (var t in themes)
+            {
+                // Props on the camera-side edge stay small so they never hide the truck.
+                foreach (var s in t.scenery) if (s.z.y < 0f) s.maxWidth = Mathf.Min(s.maxWidth, 1.5f);
+                int missing = t.scenery.Count(s => s.prefabs == null || s.prefabs.Length == 0);
+                if (missing > 0) Debug.LogWarning($"[Ridgeline] Theme {t.id}: {missing} scenery set(s) found no models.");
+                EditorUtility.SetDirty(t);
+            }
+            return themes.ToArray();
+        }
+
         // ================= Audio & effects =================
 
         static AudioClip[] sLogHits, sWoodKnocks;
@@ -401,6 +879,29 @@ namespace Ridgeline.EditorTools
             var fx = truck.gameObject.AddComponent<TruckFx>();
             fx.wheelDust = new[] { MakeDust(fxRoot, "Dust Rear", particleMat), MakeDust(fxRoot, "Dust Front", particleMat) };
             fx.sparks = MakeSparks(fxRoot, particleMat);
+        }
+
+        /// <summary>Two spot lights at the front of the truck, off by default; night themes switch them on.</summary>
+        static void AddHeadlights(Transform body, TruckSpec spec)
+        {
+            var root = new GameObject("Headlights");
+            root.transform.SetParent(body, false);
+            float front = spec.colliders.Max(c => c.offset.x + c.size.x * 0.5f);
+            foreach (float z in new[] { -0.55f, 0.55f })
+            {
+                var go = new GameObject("Headlight");
+                go.transform.SetParent(root.transform, false);
+                go.transform.localPosition = new Vector3(front + 0.05f, 0.05f, z);
+                go.transform.localRotation = Quaternion.Euler(8f, 90f, 0f); // forward, angled slightly down
+                var l = go.AddComponent<Light>();
+                l.type = LightType.Spot;
+                l.color = new Color(1f, 0.95f, 0.85f);
+                l.intensity = 8f;
+                l.range = 28f;
+                l.spotAngle = 60f;
+                l.shadows = LightShadows.None;
+            }
+            root.SetActive(false);
         }
 
         static AudioSource LoopSource(Transform parent, string name, AudioClip clip)

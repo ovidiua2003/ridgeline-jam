@@ -18,6 +18,9 @@ namespace Ridgeline
         public float groundBackZ = 26f;
         public float roadWidth = 3.6f;
 
+        [Header("Themes (one per ThemeId; Forest is the fallback)")]
+        public LevelTheme[] themes;
+
         [Header("Gameplay prefabs")]
         public GameObject logPrefab;
         public GameObject checkpointPrefab;

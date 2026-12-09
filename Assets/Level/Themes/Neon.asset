@@ -1,0 +1,237 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d06f240ac6568b940aff2a941f541fc0, type: 3}
+  m_Name: Neon
+  m_EditorClassIdentifier: Assembly-CSharp::Ridgeline.LevelTheme
+  id: 6
+  groundTop: {fileID: 2100000, guid: 11a94f3bc9d690f409b0d866061a4a21, type: 2}
+  road: {fileID: 2100000, guid: c27817da89dc2034597fe87db8f17e2c, type: 2}
+  slipperyRoad: {fileID: 2100000, guid: b4c5ca95d49ef354bb34b75235f508c3, type: 2}
+  cliff: {fileID: 2100000, guid: 3c16ab816e3bd7b4f889582b70f9ac13, type: 2}
+  roadPhysics: {fileID: 6200000, guid: 18b4e3e04ff57a84fad30ad0faefae6f, type: 2}
+  slipperyPhysics: {fileID: 6200000, guid: 652e5ebb5ec94fd4e8263a0882fef782, type: 2}
+  hills: {fileID: 2100000, guid: f74ef7b1d2a63424db65494a60032700, type: 2}
+  hillsSide: {fileID: 2100000, guid: f74ef7b1d2a63424db65494a60032700, type: 2}
+  mountains: {fileID: 2100000, guid: f30d1163d9c4154439b79ca0fe786131, type: 2}
+  sunColor: {r: 0.55, g: 0.6, b: 1, a: 1}
+  sunIntensity: 0.5
+  sunEuler: {x: 45, y: -30, z: 0}
+  ambientSky: {r: 0.36, g: 0.26, b: 0.55, a: 1}
+  ambientEquator: {r: 0.26, g: 0.16, b: 0.36, a: 1}
+  ambientGround: {r: 0.08, g: 0.06, b: 0.12, a: 1}
+  fog: 1
+  fogColor: {r: 0.22, g: 0.07, b: 0.28, a: 1}
+  fogStart: 22
+  fogEnd: 180
+  skybox: {fileID: 2100000, guid: b93823fc57bcf0340a15b2473e66905e, type: 2}
+  postProfile: {fileID: 11400000, guid: 9754893b13c017a469fda8ede911506a, type: 2}
+  gravityScale: 1
+  dustColor: {r: 0.3, g: 0.25, b: 0.4, a: 0.35}
+  slipperyDustColor: {r: 0.2, g: 0.25, b: 0.4, a: 0.6}
+  headlights: 1
+  neonLightChance: 0.5
+  neonLightIntensity: 3
+  neonLightRange: 8
+  obstaclePrefab: {fileID: 5473286396156839774, guid: 80e8fdc31f7188648b51971e61924f18, type: 3}
+  scenery:
+  - name: Towers
+    prefabs:
+    - {fileID: 919132149155446097, guid: 7e9b709584428b84185b6a482c2b2bd5, type: 3}
+    - {fileID: 919132149155446097, guid: fa0474b7a7289c54885d20ab8f3ff0ba, type: 3}
+    - {fileID: 919132149155446097, guid: 112c15cbc8993b045bed73f9be3f3a38, type: 3}
+    - {fileID: 919132149155446097, guid: 56c5fd1111ea67e498d44975ebcfcc85, type: 3}
+    - {fileID: 919132149155446097, guid: 033236277dba4c8428b8cd843d464bf5, type: 3}
+    - {fileID: 919132149155446097, guid: b4a9c375e29aa2d41892c4bc3f8f0a59, type: 3}
+    - {fileID: 919132149155446097, guid: f1a8844fdcad21747933781e6c96ef82, type: 3}
+    - {fileID: 919132149155446097, guid: 57aaa54ff9538484cbcf8ca83b5ad952, type: 3}
+    - {fileID: 919132149155446097, guid: 45b2de1e75508c145ac4d0beee7e738f, type: 3}
+    - {fileID: 919132149155446097, guid: 2910795d72ebddb4e8f025cddf4d6035, type: 3}
+    - {fileID: 919132149155446097, guid: 664a5eaa143f52343907c6cfb3483d84, type: 3}
+    - {fileID: 919132149155446097, guid: 24bc2655358a64b40a8a87f5db1dbb89, type: 3}
+    - {fileID: 919132149155446097, guid: 2f1361dbd5310f4478506d66d61326fc, type: 3}
+    - {fileID: 919132149155446097, guid: 34ce29d910cdadb4d93e3a83d8606a07, type: 3}
+    - {fileID: 919132149155446097, guid: 809a5cd3204ee5e418b2464c613a245c, type: 3}
+    - {fileID: 919132149155446097, guid: 2d15b0e5a47dc25448e4d551d3e38719, type: 3}
+    - {fileID: 919132149155446097, guid: 6d26700cd034e184c9c1e69133547acd, type: 3}
+    - {fileID: 919132149155446097, guid: 01a6ed9543e9088468a60ebf3949c301, type: 3}
+    - {fileID: 919132149155446097, guid: aa877d2991e655f4e9f48e5041621236, type: 3}
+    - {fileID: 919132149155446097, guid: 26a85764ef0c87c4087b832a8551f645, type: 3}
+    z: {x: 10, y: 24}
+    height: {x: 9, y: 20}
+    maxWidth: 30
+    spacing: {x: 6, y: 11}
+    chance: 1
+    sink: 0.05
+    yaw: 1
+    onGround: 1
+    baseY: -12
+    neonSigns: 1
+    lightIntensity: 0
+    lightRange: 9
+    lightColor: {r: 1, g: 0.85, b: 0.6, a: 1}
+  - name: Skyline
+    prefabs:
+    - {fileID: 919132149155446097, guid: 7e9b709584428b84185b6a482c2b2bd5, type: 3}
+    - {fileID: 919132149155446097, guid: fa0474b7a7289c54885d20ab8f3ff0ba, type: 3}
+    - {fileID: 919132149155446097, guid: 112c15cbc8993b045bed73f9be3f3a38, type: 3}
+    - {fileID: 919132149155446097, guid: 56c5fd1111ea67e498d44975ebcfcc85, type: 3}
+    - {fileID: 919132149155446097, guid: 033236277dba4c8428b8cd843d464bf5, type: 3}
+    - {fileID: 919132149155446097, guid: b4a9c375e29aa2d41892c4bc3f8f0a59, type: 3}
+    - {fileID: 919132149155446097, guid: f1a8844fdcad21747933781e6c96ef82, type: 3}
+    - {fileID: 919132149155446097, guid: 57aaa54ff9538484cbcf8ca83b5ad952, type: 3}
+    - {fileID: 919132149155446097, guid: 45b2de1e75508c145ac4d0beee7e738f, type: 3}
+    - {fileID: 919132149155446097, guid: 2910795d72ebddb4e8f025cddf4d6035, type: 3}
+    - {fileID: 919132149155446097, guid: 664a5eaa143f52343907c6cfb3483d84, type: 3}
+    - {fileID: 919132149155446097, guid: 24bc2655358a64b40a8a87f5db1dbb89, type: 3}
+    - {fileID: 919132149155446097, guid: 2f1361dbd5310f4478506d66d61326fc, type: 3}
+    - {fileID: 919132149155446097, guid: 34ce29d910cdadb4d93e3a83d8606a07, type: 3}
+    - {fileID: 919132149155446097, guid: 809a5cd3204ee5e418b2464c613a245c, type: 3}
+    - {fileID: 919132149155446097, guid: 2d15b0e5a47dc25448e4d551d3e38719, type: 3}
+    - {fileID: 919132149155446097, guid: 6d26700cd034e184c9c1e69133547acd, type: 3}
+    - {fileID: 919132149155446097, guid: 01a6ed9543e9088468a60ebf3949c301, type: 3}
+    - {fileID: 919132149155446097, guid: aa877d2991e655f4e9f48e5041621236, type: 3}
+    - {fileID: 919132149155446097, guid: 26a85764ef0c87c4087b832a8551f645, type: 3}
+    z: {x: 38, y: 75}
+    height: {x: 28, y: 50}
+    maxWidth: 30
+    spacing: {x: 7, y: 14}
+    chance: 1
+    sink: 0
+    yaw: 1
+    onGround: 0
+    baseY: -10
+    neonSigns: 1
+    lightIntensity: 0
+    lightRange: 9
+    lightColor: {r: 1, g: 0.85, b: 0.6, a: 1}
+  - name: Tech pylons
+    prefabs:
+    - {fileID: 919132149155446097, guid: 84781c508d9b25440a5a29d2f9695aa7, type: 3}
+    - {fileID: 919132149155446097, guid: 2749c411c6bd02e4c98b25be911cfe50, type: 3}
+    - {fileID: 919132149155446097, guid: d463111a88589ee409ea29a6b4aa2ed7, type: 3}
+    - {fileID: 919132149155446097, guid: 6143d8278484b88418e3b53d79c695e1, type: 3}
+    - {fileID: 919132149155446097, guid: 094663ac3d20c2e4a91ac18927b19782, type: 3}
+    - {fileID: 919132149155446097, guid: 5d87a2ed23fd9ad4cb73c6db4f389740, type: 3}
+    - {fileID: 919132149155446097, guid: d20eb155cb23ee6449489849fe2476d8, type: 3}
+    - {fileID: 919132149155446097, guid: ebaac10f1e2b61444a42c9f83b98da6e, type: 3}
+    z: {x: 4, y: 12}
+    height: {x: 4, y: 8}
+    maxWidth: 30
+    spacing: {x: 14, y: 28}
+    chance: 1
+    sink: 0.02
+    yaw: 1
+    onGround: 1
+    baseY: -12
+    neonSigns: 0
+    lightIntensity: 0
+    lightRange: 9
+    lightColor: {r: 1, g: 0.85, b: 0.6, a: 1}
+  - name: Street tech
+    prefabs:
+    - {fileID: 919132149155446097, guid: 2e2f0acb775784c4485a5e19ad576881, type: 3}
+    - {fileID: 919132149155446097, guid: c8dfb86d25601664693d82b379737081, type: 3}
+    - {fileID: 919132149155446097, guid: be3c3979db7c0024882d31b0c3741ad5, type: 3}
+    - {fileID: 919132149155446097, guid: 30a4772ea07a53f4684d90bec16d9ce8, type: 3}
+    - {fileID: 919132149155446097, guid: 3c9c9702c10853349ad65610983a8ab7, type: 3}
+    - {fileID: 919132149155446097, guid: 41e5ae3bc6d10f34e90a7cd0b31466df, type: 3}
+    - {fileID: 919132149155446097, guid: 14cd3095d4ef37245a0e8579d93ee69a, type: 3}
+    - {fileID: 919132149155446097, guid: fe8ef2a7677e8d14fa69b1a873e551c2, type: 3}
+    z: {x: 3.3, y: 6}
+    height: {x: 0.6, y: 1.6}
+    maxWidth: 30
+    spacing: {x: 4, y: 10}
+    chance: 1
+    sink: 0.02
+    yaw: 1
+    onGround: 1
+    baseY: -12
+    neonSigns: 0
+    lightIntensity: 0
+    lightRange: 9
+    lightColor: {r: 1, g: 0.85, b: 0.6, a: 1}
+  - name: Parked cars
+    prefabs:
+    - {fileID: 919132149155446097, guid: 41a92dfd392d4074084af0f100611b14, type: 3}
+    - {fileID: 919132149155446097, guid: 650b82c2adaec9942a6359e61093614d, type: 3}
+    - {fileID: 919132149155446097, guid: cb972dbad7e8fe44caee44c17da9ef92, type: 3}
+    - {fileID: 919132149155446097, guid: 2e0491b1b5881fd4680b7b15e8f33aef, type: 3}
+    - {fileID: 919132149155446097, guid: 60b1312a09398a445bd881af9ebf4274, type: 3}
+    z: {x: 3.7, y: 5.5}
+    height: {x: 1.5, y: 2.2}
+    maxWidth: 30
+    spacing: {x: 8, y: 18}
+    chance: 0.8
+    sink: 0.02
+    yaw: 2
+    onGround: 1
+    baseY: -12
+    neonSigns: 0
+    lightIntensity: 0
+    lightRange: 9
+    lightColor: {r: 1, g: 0.85, b: 0.6, a: 1}
+  - name: Containers
+    prefabs:
+    - {fileID: 919132149155446097, guid: 17787de59d0aa9a4a9d13680ddbf4b1b, type: 3}
+    - {fileID: 919132149155446097, guid: df1adaf7832ea40469741d2d94bb6dad, type: 3}
+    - {fileID: 919132149155446097, guid: 5959faa6b491a374d888bcfa25d51ad0, type: 3}
+    z: {x: 5, y: 10}
+    height: {x: 2.3, y: 3}
+    maxWidth: 30
+    spacing: {x: 10, y: 20}
+    chance: 1
+    sink: 0.02
+    yaw: 1
+    onGround: 1
+    baseY: -12
+    neonSigns: 0
+    lightIntensity: 0
+    lightRange: 9
+    lightColor: {r: 1, g: 0.85, b: 0.6, a: 1}
+  - name: Street lights
+    prefabs:
+    - {fileID: 919132149155446097, guid: 70c06ba0f5eff304e9baddd9b5131f75, type: 3}
+    - {fileID: 919132149155446097, guid: f747acaca2b61504d837e7f9fa9c81d1, type: 3}
+    z: {x: 3.25, y: 3.35}
+    height: {x: 6, y: 8}
+    maxWidth: 30
+    spacing: {x: 16, y: 22}
+    chance: 1
+    sink: 0.02
+    yaw: 3
+    onGround: 1
+    baseY: -12
+    neonSigns: 0
+    lightIntensity: 5
+    lightRange: 11
+    lightColor: {r: 1, g: 0.8, b: 0.55, a: 1}
+  - name: Edge lights
+    prefabs:
+    - {fileID: 919132149155446097, guid: 2e2f0acb775784c4485a5e19ad576881, type: 3}
+    z: {x: -2.85, y: -2.3}
+    height: {x: 0.25, y: 0.4}
+    maxWidth: 1.5
+    spacing: {x: 6, y: 12}
+    chance: 0.7
+    sink: 0.02
+    yaw: 0
+    onGround: 1
+    baseY: -12
+    neonSigns: 0
+    lightIntensity: 0
+    lightRange: 9
+    lightColor: {r: 1, g: 0.85, b: 0.6, a: 1}
+  neonMaterials:
+  - {fileID: 2100000, guid: 3e44f8fc0fe1c0f49881c2961262d871, type: 2}
+  - {fileID: 2100000, guid: 2ed744669fad9894a8ab653266295b78, type: 2}
+  - {fileID: 2100000, guid: 29d843c2a4a8011428a435a70de0ef83, type: 2}
+  - {fileID: 2100000, guid: c866ce85eaacc2e4fb11a2a4c517b5d1, type: 2}

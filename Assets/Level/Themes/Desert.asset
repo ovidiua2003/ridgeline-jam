@@ -1,0 +1,204 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d06f240ac6568b940aff2a941f541fc0, type: 3}
+  m_Name: Desert
+  m_EditorClassIdentifier: Assembly-CSharp::Ridgeline.LevelTheme
+  id: 3
+  groundTop: {fileID: 2100000, guid: 4cab4899b2320c244a09b1dcf6d10a58, type: 2}
+  road: {fileID: 2100000, guid: 0c8d5c9f9b9c13b4681186eee5d879b5, type: 2}
+  slipperyRoad: {fileID: 2100000, guid: cd6c32f0f66b4754bbbb5927b3989708, type: 2}
+  cliff: {fileID: 2100000, guid: d174e7900b471f149bfd361a94b4ee94, type: 2}
+  roadPhysics: {fileID: 6200000, guid: a7371bcb02465ed4ca597b759590c290, type: 2}
+  slipperyPhysics: {fileID: 6200000, guid: c7b38ed817971214ea382729836111ff, type: 2}
+  hills: {fileID: 2100000, guid: 753f719a53f70364693c71c7adcc9699, type: 2}
+  hillsSide: {fileID: 2100000, guid: 3e56450691a33d4438070f4c98b0fbf5, type: 2}
+  mountains: {fileID: 2100000, guid: d909847864fed7b468de44f54aae8851, type: 2}
+  sunColor: {r: 1, g: 0.93, b: 0.78, a: 1}
+  sunIntensity: 2
+  sunEuler: {x: 50, y: -30, z: 0}
+  ambientSky: {r: 0.85, g: 0.78, b: 0.7, a: 1}
+  ambientEquator: {r: 0.75, g: 0.62, b: 0.48, a: 1}
+  ambientGround: {r: 0.35, g: 0.28, b: 0.2, a: 1}
+  fog: 1
+  fogColor: {r: 0.95, g: 0.86, b: 0.7, a: 1}
+  fogStart: 60
+  fogEnd: 320
+  skybox: {fileID: 2100000, guid: f678500f13928aa418227dab4870c7a7, type: 2}
+  postProfile: {fileID: 0}
+  gravityScale: 1
+  dustColor: {r: 0.9, g: 0.78, b: 0.55, a: 0.55}
+  slipperyDustColor: {r: 0.95, g: 0.85, b: 0.6, a: 0.7}
+  headlights: 0
+  neonLightChance: 0.5
+  neonLightIntensity: 3
+  neonLightRange: 8
+  obstaclePrefab: {fileID: 3331201160813105718, guid: fa3200e3bd78ff54596b89c22148aca6, type: 3}
+  scenery:
+  - name: Mesas
+    prefabs:
+    - {fileID: 919132149155446097, guid: 0f9241762529f5e4288a42ba1f29f0c7, type: 3}
+    - {fileID: 919132149155446097, guid: 6b2ce59f7f5306445b1fca5fe58e88f1, type: 3}
+    - {fileID: 919132149155446097, guid: 7c85b833ed43d57469d496dbbfd9eda8, type: 3}
+    - {fileID: 919132149155446097, guid: 04b5aa0c7e6167b4abeabcac601082f1, type: 3}
+    z: {x: 15, y: 25}
+    height: {x: 6, y: 14}
+    maxWidth: 30
+    spacing: {x: 14, y: 30}
+    chance: 1
+    sink: 0.3
+    yaw: 1
+    onGround: 1
+    baseY: -12
+    neonSigns: 0
+    lightIntensity: 0
+    lightRange: 9
+    lightColor: {r: 1, g: 0.85, b: 0.6, a: 1}
+  - name: Rock spires
+    prefabs:
+    - {fileID: 919132149155446097, guid: a2add7d718e55e24ba70afa8ce14f622, type: 3}
+    - {fileID: 919132149155446097, guid: 85ca9d1e5a91e28419ad3e325f5da650, type: 3}
+    - {fileID: 919132149155446097, guid: d6c80ec089ad7ed4499b3b74b82b8733, type: 3}
+    - {fileID: 919132149155446097, guid: dbb71cf717fe8964b9e337524feffaea, type: 3}
+    - {fileID: 919132149155446097, guid: aaddaa90d109ef14b864643edd07600c, type: 3}
+    z: {x: 6, y: 24}
+    height: {x: 3, y: 8}
+    maxWidth: 30
+    spacing: {x: 8, y: 18}
+    chance: 1
+    sink: 0.3
+    yaw: 0
+    onGround: 1
+    baseY: -12
+    neonSigns: 0
+    lightIntensity: 0
+    lightRange: 9
+    lightColor: {r: 1, g: 0.85, b: 0.6, a: 1}
+  - name: Saguaros
+    prefabs:
+    - {fileID: 919132149155446097, guid: 640a9e5467b164b4085fcba847853877, type: 3}
+    z: {x: 4, y: 22}
+    height: {x: 2.5, y: 5.5}
+    maxWidth: 30
+    spacing: {x: 4, y: 9}
+    chance: 0.9
+    sink: 0.1
+    yaw: 0
+    onGround: 1
+    baseY: -12
+    neonSigns: 0
+    lightIntensity: 0
+    lightRange: 9
+    lightColor: {r: 1, g: 0.85, b: 0.6, a: 1}
+  - name: Boulders
+    prefabs:
+    - {fileID: 919132149155446097, guid: 29256865e0712c146bf57ebb9c4994e4, type: 3}
+    - {fileID: 919132149155446097, guid: ff80de6eee069c342813b04b2236d164, type: 3}
+    - {fileID: 919132149155446097, guid: 52b0a4dd1327f2f48b7fbf0c09e40660, type: 3}
+    - {fileID: 919132149155446097, guid: ec2f02e4953e67b42914d4cc9e1f047d, type: 3}
+    - {fileID: 919132149155446097, guid: 2ed094f72088a554aa38f12b260722af, type: 3}
+    - {fileID: 919132149155446097, guid: 73b36c27a0e065948b873546bdd6b103, type: 3}
+    - {fileID: 919132149155446097, guid: e6e88605eee59c4439dfc30198b9157f, type: 3}
+    - {fileID: 919132149155446097, guid: ee84a023d8aa1cb42a09aeebc7238972, type: 3}
+    - {fileID: 919132149155446097, guid: d8d7c611251f0f4428185cd515b93278, type: 3}
+    - {fileID: 919132149155446097, guid: f5f1038fabf50494ea432d261661d3ed, type: 3}
+    - {fileID: 919132149155446097, guid: 3e1a6cc4856d03f4e9e1360071004552, type: 3}
+    - {fileID: 919132149155446097, guid: ab3630c1c44285943b83f5dedd969f2b, type: 3}
+    - {fileID: 919132149155446097, guid: e0b5bd2276031fe459e7a6a6483f86bb, type: 3}
+    - {fileID: 919132149155446097, guid: 1d902549b211f4449a41a2737d068945, type: 3}
+    - {fileID: 919132149155446097, guid: 30af0d19f1f5fe0409531e618450265a, type: 3}
+    - {fileID: 919132149155446097, guid: 206f74bbcd07da340b5df550eb124a65, type: 3}
+    - {fileID: 919132149155446097, guid: 5c3fa6c2ef0d9b94b8f6db3f733bd348, type: 3}
+    - {fileID: 919132149155446097, guid: 3c531d5b9408013408ef9d4a6606d660, type: 3}
+    - {fileID: 919132149155446097, guid: dbcb56eb5cceb6f4bbee7831ef861636, type: 3}
+    - {fileID: 919132149155446097, guid: 92b4d71b39ad8f74e95a64cb197aea80, type: 3}
+    - {fileID: 919132149155446097, guid: 0db5dd01a317e1745a286cdf8abe79fd, type: 3}
+    - {fileID: 919132149155446097, guid: 91864b245b274b34a81a55e932c4c898, type: 3}
+    - {fileID: 919132149155446097, guid: bced3d6be8218a148a3157add6d0dac9, type: 3}
+    - {fileID: 919132149155446097, guid: 9d6c225a39f83114d87d9bb87ba6304b, type: 3}
+    z: {x: 5, y: 24}
+    height: {x: 1, y: 2.5}
+    maxWidth: 30
+    spacing: {x: 5, y: 10}
+    chance: 1
+    sink: 0.3
+    yaw: 0
+    onGround: 1
+    baseY: -12
+    neonSigns: 0
+    lightIntensity: 0
+    lightRange: 9
+    lightColor: {r: 1, g: 0.85, b: 0.6, a: 1}
+  - name: Oasis palms
+    prefabs:
+    - {fileID: 919132149155446097, guid: 22dbdadbee06c5942ae4668b7d8af237, type: 3}
+    - {fileID: 919132149155446097, guid: fae42bdc6fdedc64782a9f1ed71a4e73, type: 3}
+    - {fileID: 919132149155446097, guid: 65b5d323437c746458e2f93f524454ac, type: 3}
+    - {fileID: 919132149155446097, guid: 0800fa87fa0267c46b9949e600d876b4, type: 3}
+    - {fileID: 919132149155446097, guid: aa9a7e5a02773924fa6bc71d56c577fb, type: 3}
+    - {fileID: 919132149155446097, guid: 91e92573f686dcc4888ea56787b7e98d, type: 3}
+    z: {x: 8, y: 20}
+    height: {x: 5, y: 9}
+    maxWidth: 30
+    spacing: {x: 40, y: 90}
+    chance: 0.6
+    sink: 0.2
+    yaw: 0
+    onGround: 1
+    baseY: -12
+    neonSigns: 0
+    lightIntensity: 0
+    lightRange: 9
+    lightColor: {r: 1, g: 0.85, b: 0.6, a: 1}
+  - name: Small
+    prefabs:
+    - {fileID: 919132149155446097, guid: b7551cb16afb89d4caa51e7173c92845, type: 3}
+    - {fileID: 919132149155446097, guid: 13fb317e486fe96448553bd5a1fd3c1c, type: 3}
+    - {fileID: 919132149155446097, guid: cd30b166ecc56d540aa7cd07a1e728f3, type: 3}
+    - {fileID: 919132149155446097, guid: a7fb6b59542a6c04082d6ab6b542d06f, type: 3}
+    - {fileID: 919132149155446097, guid: 0aa2515e82266d94f88b0a58c0e4ba62, type: 3}
+    - {fileID: 919132149155446097, guid: e4826766a06b09341baabe199a2d47c9, type: 3}
+    - {fileID: 919132149155446097, guid: 65c6501f7841a6948be5764c0b2fb849, type: 3}
+    z: {x: 3.3, y: 6}
+    height: {x: 0.3, y: 0.9}
+    maxWidth: 30
+    spacing: {x: 2, y: 5}
+    chance: 1
+    sink: 0.1
+    yaw: 0
+    onGround: 1
+    baseY: -12
+    neonSigns: 0
+    lightIntensity: 0
+    lightRange: 9
+    lightColor: {r: 1, g: 0.85, b: 0.6, a: 1}
+  - name: Edge pebbles
+    prefabs:
+    - {fileID: 919132149155446097, guid: 13fb317e486fe96448553bd5a1fd3c1c, type: 3}
+    - {fileID: 919132149155446097, guid: cd30b166ecc56d540aa7cd07a1e728f3, type: 3}
+    - {fileID: 919132149155446097, guid: a7fb6b59542a6c04082d6ab6b542d06f, type: 3}
+    - {fileID: 919132149155446097, guid: 0aa2515e82266d94f88b0a58c0e4ba62, type: 3}
+    - {fileID: 919132149155446097, guid: e4826766a06b09341baabe199a2d47c9, type: 3}
+    - {fileID: 919132149155446097, guid: 65c6501f7841a6948be5764c0b2fb849, type: 3}
+    z: {x: -2.85, y: -2.3}
+    height: {x: 0.15, y: 0.3}
+    maxWidth: 1.5
+    spacing: {x: 3, y: 6}
+    chance: 1
+    sink: 0.05
+    yaw: 0
+    onGround: 1
+    baseY: -12
+    neonSigns: 0
+    lightIntensity: 0
+    lightRange: 9
+    lightColor: {r: 1, g: 0.85, b: 0.6, a: 1}
+  neonMaterials: []

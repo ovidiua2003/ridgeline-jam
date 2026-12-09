@@ -21,6 +21,16 @@ MonoBehaviour:
   groundFrontZ: -3
   groundBackZ: 26
   roadWidth: 3.6
+  themes:
+  - {fileID: 11400000, guid: 6d1bda5a0607b0941b9e8cf5159fed3a, type: 2}
+  - {fileID: 11400000, guid: 9778fc6068709f549b3105965beed728, type: 2}
+  - {fileID: 11400000, guid: c1290ec7af657b44d8f0fab140274c75, type: 2}
+  - {fileID: 11400000, guid: 082e8f2967f6f094889015ba3ecac2eb, type: 2}
+  - {fileID: 11400000, guid: 2b3bc9e173736154483cee27635b61ee, type: 2}
+  - {fileID: 11400000, guid: 003b511001d1fce4facafb3058702193, type: 2}
+  - {fileID: 11400000, guid: 410c439f4fd5e484b892ff438e55acb0, type: 2}
+  - {fileID: 11400000, guid: 3baab4cd9a1438f4db13addb12c4b537, type: 2}
+  - {fileID: 11400000, guid: 2a1e4b5697e6d1443bd112e52db78705, type: 2}
   logPrefab: {fileID: 3331201160813105718, guid: fa3200e3bd78ff54596b89c22148aca6, type: 3}
   checkpointPrefab: {fileID: 2405981767116164822, guid: 175385e7a1795704f97d0cd710197a3f, type: 3}
   finishPrefab: {fileID: 4035798390078049986, guid: 081c4e45418a8284a8d57384e6502b40, type: 3}
