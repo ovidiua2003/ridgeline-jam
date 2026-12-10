@@ -50,3 +50,6 @@ Desktop.ini
 # the files, so it stays out of the repo. Without it, the game uses the stock truck on every setting.
 /[Aa]ssets/Pickup/
 /[Aa]ssets/Pickup.meta
+
+# Stray Burst output from web builds
+/[Dd]ata/

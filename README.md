@@ -4,7 +4,7 @@ A 2.5D off-road truck game made in Unity. Haul the cargo from A to B over hills,
 land your jumps clean, and race your own ghost. Levels are generated from a seed, so any good run can be
 shared as a short code like `RJ-MD-B0G3H9`.
 
-**Play in your browser:** https://YOUR-GITHUB-NAME.github.io/ridgeline-jam/  
+**Play in your browser:** https://ovidiua2003.github.io/ridgeline-jam/  
 **Download for Windows or Linux:** see [Releases](../../releases).
 
 ![Ridgeline Jam](Assets/WebGLTemplates/Ridgeline/splash.jpg)

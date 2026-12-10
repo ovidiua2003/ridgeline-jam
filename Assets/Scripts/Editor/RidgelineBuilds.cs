@@ -43,21 +43,22 @@ namespace Ridgeline.EditorTools
             PlayerSettings.WebGL.nameFilesAsHashes = false;
             PlayerSettings.WebGL.exceptionSupport = WebGLExceptionSupport.ExplicitlyThrownExceptionsOnly;
             PlayerSettings.WebGL.maximumMemorySize = 2048;
-            // Forward+ can freeze WebGL 2 in Unity 6, so the web build renders with plain Forward (restored after).
-            var renderers = AssetDatabase.FindAssets("t:UniversalRendererData")
+            // Forward+ can freeze WebGL 2 in Unity 6, so the web build renders with plain Forward. The renderer
+            // assets are switched through their saved data and always switched back (also after a failed build).
+            var changed = AssetDatabase.FindAssets("t:UniversalRendererData")
                 .Select(g => AssetDatabase.LoadAssetAtPath<UniversalRendererData>(AssetDatabase.GUIDToAssetPath(g)))
                 .Where(r => r != null && r.renderingMode != RenderingMode.Forward)
                 .Select(r => (r, mode: r.renderingMode)).ToList();
-            bool ok;
+            bool ok = false;
             try
             {
-                foreach (var (r, _) in renderers) { r.renderingMode = RenderingMode.Forward; EditorUtility.SetDirty(r); }
+                foreach (var (r, _) in changed) SetRenderingMode(r, RenderingMode.Forward);
                 ok = Build(BuildTarget.WebGL, BuildTargetGroup.WebGL, "Web", "", "Web Build Support");
             }
             finally
             {
-                foreach (var (r, mode) in renderers) { r.renderingMode = mode; EditorUtility.SetDirty(r); }
-                AssetDatabase.SaveAssets();
+                foreach (var (r, mode) in changed) SetRenderingMode(r, mode);
+                if (changed.Count > 0) Debug.Log("[Ridgeline] Renderer restored to " + string.Join(", ", changed.Select(c => $"{c.r.name}: {c.r.renderingMode}")));
             }
             if (!ok) return false;
 
@@ -73,10 +74,12 @@ namespace Ridgeline.EditorTools
 
         static bool Build(BuildTarget target, BuildTargetGroup group, string folder, string file, string module)
         {
-            if (!BuildPipeline.IsBuildTargetSupported(group, target))
+            if (!ModuleInstalled(group, target))
             {
                 EditorUtility.DisplayDialog("Missing build support",
-                    $"Unity can't build for {folder} yet.\n\nIn Unity Hub: Installs > (this Unity version) > gear icon > Add modules > \"{module}\". Then restart Unity.", "OK");
+                    $"Unity can't build for {folder} yet: its build module isn't installed for this Unity version.\n\n" +
+                    $"In Unity Hub: Installs > {Application.unityVersion} > gear icon > Add modules > \"{module}\". " +
+                    "Then close Unity completely and open the project again.", "OK");
                 return false;
             }
             ConfigurePlayer();
@@ -91,14 +94,26 @@ namespace Ridgeline.EditorTools
                 return false;
             }
 
-            var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
+            BuildReport report;
+            try
             {
-                scenes = scenes,
-                locationPathName = string.IsNullOrEmpty(file) ? dir : Path.Combine(dir, file),
-                target = target,
-                targetGroup = group,
-                options = BuildOptions.None,
-            });
+                report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
+                {
+                    scenes = scenes,
+                    locationPathName = string.IsNullOrEmpty(file) ? dir : Path.Combine(dir, file),
+                    target = target,
+                    targetGroup = group,
+                    options = BuildOptions.None,
+                });
+            }
+            catch (System.Exception e) when (e.Message.Contains("not supported"))
+            {
+                EditorUtility.DisplayDialog("Missing build support",
+                    $"Unity can't find its {folder} build module ({e.Message}).\n\n" +
+                    $"In Unity Hub: Installs > {Application.unityVersion} > gear icon > Add modules > \"{module}\". " +
+                    "If it's already listed there, close Unity completely and open the project again.", "OK");
+                return false;
+            }
             var sum = report.summary;
             if (sum.result != BuildResult.Succeeded)
             {
@@ -107,6 +122,32 @@ namespace Ridgeline.EditorTools
             }
             Debug.Log($"[Ridgeline] {folder} build done: {dir} ({sum.totalSize / (1024f * 1024f):0} MB, {sum.totalTime.TotalMinutes:0.0} min)");
             return true;
+        }
+
+        /// <summary>The module's player files are really installed (IsBuildTargetSupported alone can say yes too early).</summary>
+        static bool ModuleInstalled(BuildTargetGroup group, BuildTarget target)
+        {
+            if (!BuildPipeline.IsBuildTargetSupported(group, target)) return false;
+            try
+            {
+                string dir = BuildPipeline.GetPlaybackEngineDirectory(target, BuildOptions.None);
+                return !string.IsNullOrEmpty(dir) && Directory.Exists(dir);
+            }
+            catch (System.Exception) { return false; }
+        }
+
+        static void SetRenderingMode(UniversalRendererData r, RenderingMode mode)
+        {
+            var so = new SerializedObject(r);
+            var p = so.FindProperty("m_RenderingMode");
+            if (p != null)
+            {
+                p.intValue = (int)mode;
+                so.ApplyModifiedPropertiesWithoutUndo();
+            }
+            else r.renderingMode = mode;
+            EditorUtility.SetDirty(r);
+            AssetDatabase.SaveAssetIfDirty(r);
         }
 
         static void ConfigurePlayer()
