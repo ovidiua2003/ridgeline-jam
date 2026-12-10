@@ -24,7 +24,6 @@ namespace Ridgeline
         IEnumerator Start()
         {
             Time.timeScale = 1f;
-            Application.targetFrameRate = -1;
 
             var (f, s, art) = SceneLoader.BuildLoadingLayout(transform);
             fill = f;

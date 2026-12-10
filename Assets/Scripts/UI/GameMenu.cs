@@ -18,12 +18,14 @@ namespace Ridgeline
         RectTransform pausePanel, resultsPanel;
         Text pauseTitle, resultsText;
         Button resumeButton, retryButton, nextButton, savePause, saveResults, copyPause, copyResults;
+        SettingsMenu settings;
 
         void Awake()
         {
             Paused = false;
             BuildPause();
             BuildResults();
+            settings = SettingsMenu.Create(transform);
             pausePanel.gameObject.SetActive(false);
             resultsPanel.gameObject.SetActive(false);
         }
@@ -32,7 +34,8 @@ namespace Ridgeline
 
         void Update()
         {
-            if (TruckInput.PausePressed && !resultsPanel.gameObject.activeSelf)
+            bool settingsBusy = SettingsMenu.IsOpen || SettingsMenu.ClosedFrame == Time.frameCount; // its Esc is its own
+            if (TruckInput.PausePressed && !resultsPanel.gameObject.activeSelf && !settingsBusy)
             {
                 if (Paused) Resume(); else Pause();
             }
@@ -50,8 +53,7 @@ namespace Ridgeline
             var row = Ui.Row(pausePanel);
             savePause = Ui.Button(row, "Save level", ToggleSave);
             copyPause = Ui.Button(row, "Copy code", () => Copy(copyPause));
-            Button gfx = null;
-            gfx = Ui.Button(pausePanel, GraphicsQuality.Label, () => { GraphicsQuality.Cycle(); Ui.SetLabel(gfx, GraphicsQuality.Label); }, 56f, 26);
+            Ui.Button(pausePanel, "Settings", OpenSettings, 56f, 26);
             Ui.Button(pausePanel, "Main menu", ToMenu);
         }
 
@@ -110,6 +112,16 @@ namespace Ridgeline
             Ui.SetLabel(saveResults, save);
             Ui.SetLabel(copyPause, "Copy code");
             Ui.SetLabel(copyResults, "Copy code");
+        }
+
+        void OpenSettings()
+        {
+            pausePanel.gameObject.SetActive(false);
+            settings.Open(() =>
+            {
+                pausePanel.gameObject.SetActive(true);
+                Ui.Select(resumeButton);
+            });
         }
 
         void ToggleSave()

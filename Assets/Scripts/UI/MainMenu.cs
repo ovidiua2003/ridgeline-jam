@@ -17,6 +17,7 @@ namespace Ridgeline
         Text codeError;
         RectTransform savedList;
         Button themeButton;
+        SettingsMenu settings;
 
         void Start()
         {
@@ -24,6 +25,7 @@ namespace Ridgeline
             BuildMain();
             BuildEnterCode();
             BuildSaved();
+            settings = SettingsMenu.Create(transform);
             Show(main);
         }
 
@@ -66,9 +68,14 @@ namespace Ridgeline
             Ui.Button(main, "Enter level code", () => Show(enterCode));
             Ui.Button(main, "Saved levels", () => Show(saved));
             Ui.Button(main, "Test Track", () => Play(LevelId.TestTrack));
-            Button gfx = null;
-            gfx = Ui.Button(main, GraphicsQuality.Label, () => { GraphicsQuality.Cycle(); Ui.SetLabel(gfx, GraphicsQuality.Label); }, 56f, 26);
+            Ui.Button(main, "Settings", OpenSettings, 56f, 26);
             if (!WebBridge.IsWeb) Ui.Button(main, "Quit", Quit, 56f, 26); // a browser tab can't quit itself
+        }
+
+        void OpenSettings()
+        {
+            main.gameObject.SetActive(false);
+            settings.Open(() => Show(main));
         }
 
         void CycleTheme(int dir)
