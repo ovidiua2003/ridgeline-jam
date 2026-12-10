@@ -17,7 +17,7 @@ function Invoke-Tool {
   # Runs a command-line tool and stops on failure (its stderr chatter is not treated as an error).
   param([string]$Exe, [Parameter(ValueFromRemainingArguments = $true)][string[]]$Rest)
   $old = $ErrorActionPreference; $ErrorActionPreference = "Continue"
-  & $Exe @Rest | Out-Host
+  & $Exe @Rest 2>&1 | ForEach-Object { "$_" } | Out-Host   # show the tool's own messages, errors included
   $code = $LASTEXITCODE; $ErrorActionPreference = $old
   if ($code -ne 0) { throw "$Exe failed (exit code $code)" }
 }
@@ -52,14 +52,22 @@ if (Test-Path (Join-Path $win "RidgelineJam.exe")) {
   Compress-Archive -Path "$stage\*" -DestinationPath $zip
   $files += $zip
 
-  $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe",
-            "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+  # Any Inno Setup version (6, 7, ...): on PATH, or the newest "Inno Setup *" folder in the usual install places.
+  $iscc = $null
+  $onPath = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+  if ($onPath) { $iscc = $onPath.Source }
+  if (-not $iscc) {
+    $bases = @(${env:ProgramFiles(x86)}, $env:ProgramFiles, (Join-Path $env:LOCALAPPDATA "Programs")) | Where-Object { $_ -and (Test-Path $_) }
+    $iscc = $bases | ForEach-Object { Get-ChildItem $_ -Directory -Filter "Inno Setup*" -ErrorAction SilentlyContinue } |
+            Sort-Object { [int]($_.Name -replace '\D', '0') } -Descending |
+            ForEach-Object { Join-Path $_.FullName "ISCC.exe" } | Where-Object { Test-Path $_ } | Select-Object -First 1
+  }
   if ($iscc) {
     Write-Host "Building the installer"
     Invoke-Tool $iscc "/Q" "/DAppVersion=$version" "/DSourceDir=$stage" "/DOutputDir=$out" (Join-Path $here "ridgeline.iss")
     $files += Join-Path $out "RidgelineJam-$version-windows-setup.exe"
   } else {
-    Write-Warning "Inno Setup 6 isn't installed, so there's no Windows installer this time (the portable zip is made). Get it free from https://jrsoftware.org/isdl.php"
+    Write-Warning "Inno Setup (ISCC.exe) wasn't found, so there's no Windows installer this time (the portable zip is made). Get it free from https://jrsoftware.org/isdl.php"
   }
   Remove-Item $stage -Recurse -Force
 } else { Write-Warning "No Windows build in $win. In Unity: Ridgeline > Build > Windows." }
@@ -93,8 +101,23 @@ Ridgeline Jam $version
 
 Controls: W/S or Up/Down gas and brake, A/D or Left/Right tilt, Backspace respawn, R restart, G ghost, Esc menu. Controllers work too.
 "@
-  Write-Host "Publishing GitHub Release $tag"
   Push-Location $root
-  try { Invoke-Tool "gh" "release" "create" $tag @files "--title" "Ridgeline Jam $version" "--notes" $notes }
+  try {
+    $old = $ErrorActionPreference; $ErrorActionPreference = "Continue"
+    & gh auth status *> $null; $authed = ($LASTEXITCODE -eq 0)
+    $remote = (& git remote get-url origin) 2>$null
+    & gh release view $tag *> $null; $exists = ($LASTEXITCODE -eq 0)
+    $ErrorActionPreference = $old
+    if (-not $authed) { throw "The GitHub CLI isn't signed in. Run: gh auth login   (then run this script again)" }
+    if (-not $remote) { throw "This repo has no 'origin' remote on GitHub yet. Push it first (see README.md)." }
+    Invoke-Tool "git" "push" "origin" "HEAD"   # the release tag points at a commit GitHub must have
+    if ($exists) {
+      Write-Host "Release $tag already exists: replacing its files. (For a new release, raise Version in Unity's Player Settings.)"
+      Invoke-Tool "gh" "release" "upload" $tag @files "--clobber"
+    } else {
+      Write-Host "Publishing GitHub Release $tag"
+      Invoke-Tool "gh" "release" "create" $tag @files "--title" "Ridgeline Jam $version" "--notes" $notes "--target" ((& git rev-parse HEAD).Trim())
+    }
+  }
   finally { Pop-Location }
 }

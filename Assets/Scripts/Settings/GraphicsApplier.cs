@@ -56,9 +56,23 @@ namespace Ridgeline
             origMsaa = Urp.msaaSampleCount;
             origShadowRes = ShadowResField?.GetValue(Urp);
             capturedAo = ambientOcclusion;
-            origAo = ambientOcclusion != null && ambientOcclusion.isActive;
+            // Always put AO back on: builds strip its shaders if the saved renderer has it off, and the player
+            // then can't create the renderer at all (black/static screen). The setting turns it off at runtime.
+            origAo = true;
             Application.quitting += Restore;
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.playModeStateChanged += OnPlayModeChanged;
+#endif
         }
+
+#if UNITY_EDITOR
+        static void OnPlayModeChanged(UnityEditor.PlayModeStateChange change)
+        {
+            if (change != UnityEditor.PlayModeStateChange.ExitingPlayMode) return;
+            UnityEditor.EditorApplication.playModeStateChanged -= OnPlayModeChanged;
+            Restore();
+        }
+#endif
 
         static void Restore()
         {

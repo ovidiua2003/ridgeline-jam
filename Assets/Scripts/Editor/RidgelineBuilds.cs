@@ -43,22 +43,24 @@ namespace Ridgeline.EditorTools
             PlayerSettings.WebGL.nameFilesAsHashes = false;
             PlayerSettings.WebGL.exceptionSupport = WebGLExceptionSupport.ExplicitlyThrownExceptionsOnly;
             PlayerSettings.WebGL.maximumMemorySize = 2048;
-            // Forward+ can freeze WebGL 2 in Unity 6, so the web build renders with plain Forward. The renderer
-            // assets are switched through their saved data and always switched back (also after a failed build).
+            // Forward+ can freeze WebGL 2 in Unity 6, so the web build renders with plain Forward. Switching platform
+            // reloads every asset, so the renderers are remembered by path and loaded fresh to switch them back.
             var changed = AssetDatabase.FindAssets("t:UniversalRendererData")
-                .Select(g => AssetDatabase.LoadAssetAtPath<UniversalRendererData>(AssetDatabase.GUIDToAssetPath(g)))
-                .Where(r => r != null && r.renderingMode != RenderingMode.Forward)
-                .Select(r => (r, mode: r.renderingMode)).ToList();
+                .Select(g => AssetDatabase.GUIDToAssetPath(g))
+                .Select(path => (path, r: AssetDatabase.LoadAssetAtPath<UniversalRendererData>(path)))
+                .Where(x => x.r != null && x.r.renderingMode != RenderingMode.Forward)
+                .Select(x => (x.path, mode: x.r.renderingMode)).ToList();
             bool ok = false;
             try
             {
-                foreach (var (r, _) in changed) SetRenderingMode(r, RenderingMode.Forward);
+                foreach (var (path, _) in changed) SetRenderingMode(path, RenderingMode.Forward);
                 ok = Build(BuildTarget.WebGL, BuildTargetGroup.WebGL, "Web", "", "Web Build Support");
             }
             finally
             {
-                foreach (var (r, mode) in changed) SetRenderingMode(r, mode);
-                if (changed.Count > 0) Debug.Log("[Ridgeline] Renderer restored to " + string.Join(", ", changed.Select(c => $"{c.r.name}: {c.r.renderingMode}")));
+                foreach (var (path, mode) in changed) SetRenderingMode(path, mode);
+                foreach (var (path, _) in changed)
+                    Debug.Log($"[Ridgeline] Renderer restored: {path} = {AssetDatabase.LoadAssetAtPath<UniversalRendererData>(path)?.renderingMode}");
             }
             if (!ok) return false;
 
@@ -136,8 +138,33 @@ namespace Ridgeline.EditorTools
             catch (System.Exception) { return false; }
         }
 
-        static void SetRenderingMode(UniversalRendererData r, RenderingMode mode)
+        /// <summary>
+        /// Every renderer feature on (saved), so its shaders and resources go into the build. The graphics setting
+        /// switches them off at runtime; a feature saved as off gets stripped, and URP then fails to create the
+        /// renderer in the player (black or static screen).
+        /// </summary>
+        static void EnableRendererFeatures()
         {
+            foreach (var g in AssetDatabase.FindAssets("t:UniversalRendererData"))
+            {
+                var r = AssetDatabase.LoadAssetAtPath<UniversalRendererData>(AssetDatabase.GUIDToAssetPath(g));
+                if (r == null) continue;
+                foreach (var f in r.rendererFeatures)
+                {
+                    if (f == null || f.isActive) continue;
+                    f.SetActive(true);
+                    EditorUtility.SetDirty(f);
+                    EditorUtility.SetDirty(r);
+                    Debug.Log($"[Ridgeline] Turned renderer feature '{f.name}' back on in {r.name} for the build.");
+                }
+            }
+            AssetDatabase.SaveAssets();
+        }
+
+        static void SetRenderingMode(string path, RenderingMode mode)
+        {
+            var r = AssetDatabase.LoadAssetAtPath<UniversalRendererData>(path);
+            if (r == null) { Debug.LogWarning("[Ridgeline] Renderer not found: " + path); return; }
             var so = new SerializedObject(r);
             var p = so.FindProperty("m_RenderingMode");
             if (p != null)
@@ -152,6 +179,7 @@ namespace Ridgeline.EditorTools
 
         static void ConfigurePlayer()
         {
+            EnableRendererFeatures();
             var icon = AssetDatabase.LoadAssetAtPath<Texture2D>(IconPath);
             if (icon != null)
             {
@@ -163,6 +191,14 @@ namespace Ridgeline.EditorTools
                 PlayerSettings.SetIcons(NamedBuildTarget.Unknown, new[] { icon }, IconKind.Any);
             }
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.Standalone, ScriptingImplementation.Mono2x); // Linux builds from Windows without extra toolchains
+            // Unity 6 defaults to DirectX 12 on Windows, which shows garbage/static on some drivers: use DirectX 11
+            // first (DX12 only as a fallback). Linux: Vulkan with OpenGL as a fallback.
+            PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.StandaloneWindows64, false);
+            PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneWindows64,
+                new[] { UnityEngine.Rendering.GraphicsDeviceType.Direct3D11, UnityEngine.Rendering.GraphicsDeviceType.Direct3D12 });
+            PlayerSettings.SetUseDefaultGraphicsAPIs(BuildTarget.StandaloneLinux64, false);
+            PlayerSettings.SetGraphicsAPIs(BuildTarget.StandaloneLinux64,
+                new[] { UnityEngine.Rendering.GraphicsDeviceType.Vulkan, UnityEngine.Rendering.GraphicsDeviceType.OpenGLCore });
             PlayerSettings.fullScreenMode = FullScreenMode.FullScreenWindow;
             PlayerSettings.resizableWindow = true;
             PlayerSettings.runInBackground = false;
