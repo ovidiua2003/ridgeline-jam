@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -139,7 +140,8 @@ namespace Ridgeline
                 ghost.Load(bestGhost);
             }
 
-            hud.SetLevelName(Id.Title);
+            hud.SetLevelInfo(Id, goldTime, silverTime, bronzeTime);
+            SetupProgress();
             hud.ShowCenter(
                 $"<size=30>{Id.Title}</size>\n" +
                 "<b>Deliver the cargo</b>\n" +
@@ -183,6 +185,7 @@ namespace Ridgeline
             {
                 CurrentState = State.Running;
                 hud.HideCenter();
+                hud.SetRunning();
                 recorder.Begin();
             }
             if (CurrentState == State.Running)
@@ -202,6 +205,23 @@ namespace Ridgeline
             hud.SetTimer(RaceTime);
             hud.SetCargo(CratesNotLost(), crates.Length);
             if (damage != null) hud.SetDamage(damage.Damage01, damage.Stage, damage.Destroyed);
+            hud.SetProgress(truck.Body.position.x, ghost != null && ghost.IsShown ? ghost.CurrentX : float.NaN);
+        }
+
+        readonly List<int> checkpointOrders = new List<int>();
+
+        /// <summary>Feeds the HUD progress bar: start, every checkpoint (by order) and the finish line.</summary>
+        void SetupProgress()
+        {
+            var cps = new List<(int order, float x)>();
+            foreach (var cp in FindObjectsByType<Checkpoint>(FindObjectsSortMode.None))
+                cps.Add((cp.order, cp.transform.position.x));
+            cps.Sort((a, b) => a.order.CompareTo(b.order));
+            checkpointOrders.Clear();
+            foreach (var cp in cps) checkpointOrders.Add(cp.order);
+            var finish = FindAnyObjectByType<FinishLine>();
+            float finishX = finish != null ? finish.transform.position.x : startPosition.x + 100f;
+            hud.SetupProgress(startPosition.x, finishX, cps);
         }
 
         // ---------- Damage ----------
@@ -320,13 +340,16 @@ namespace Ridgeline
             lastCheckpoint = cp;
             recorder?.Split(cp.order, RaceTime);
 
+            hud.CheckpointReached(cp.order);
+            int index = checkpointOrders.IndexOf(cp.order) + 1;
+            string label = index > 0 ? $"Checkpoint {index}/{checkpointOrders.Count}" : "Checkpoint";
             float ghostSplit = bestGhost != null ? bestGhost.SplitFor(cp.order) : -1f;
             if (ghostSplit >= 0f)
             {
                 float d = RaceTime - ghostSplit;
-                hud.Popup($"Checkpoint   {(d <= 0f ? "-" : "+")}{Mathf.Abs(d):0.00}s", d <= 0f ? Green : Red);
+                hud.ShowSplit($"{label}    {(d <= 0f ? "\u2212" : "+")}{Mathf.Abs(d):0.00}s vs best", d <= 0f ? Green : Red);
             }
-            else hud.Popup("Checkpoint", Yellow);
+            else hud.ShowSplit(label, Yellow);
             SfxPlayer.Play(checkpointClip, 0.7f);
             return true;
         }
@@ -372,6 +395,7 @@ namespace Ridgeline
             if (damage != null && damage.Destroyed) return; // a rolling wreck doesn't count
             CurrentState = State.Finished;
             truck.ControlsEnabled = false;
+            hud.SetRaceUiVisible(false);
             if (cameraRig) cameraRig.StartCinematic();
             SfxPlayer.Play(finishClip, 0.9f);
 
@@ -395,7 +419,7 @@ namespace Ridgeline
                 PlayerPrefs.Save();
                 if (run != null)
                 {
-                    try { run.Save(GhostPath); }
+                    try { run.Save(GhostPath); WebBridge.SyncFiles(); }
                     catch (System.Exception e) { Debug.LogWarning("[Ridgeline] Could not save ghost: " + e.Message); }
                 }
             }

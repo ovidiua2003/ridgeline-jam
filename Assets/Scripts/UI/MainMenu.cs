@@ -68,7 +68,7 @@ namespace Ridgeline
             Ui.Button(main, "Test Track", () => Play(LevelId.TestTrack));
             Button gfx = null;
             gfx = Ui.Button(main, GraphicsQuality.Label, () => { GraphicsQuality.Cycle(); Ui.SetLabel(gfx, GraphicsQuality.Label); }, 56f, 26);
-            Ui.Button(main, "Quit", Quit, 56f, 26);
+            if (!WebBridge.IsWeb) Ui.Button(main, "Quit", Quit, 56f, 26); // a browser tab can't quit itself
         }
 
         void CycleTheme(int dir)

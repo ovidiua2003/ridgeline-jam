@@ -16,11 +16,14 @@ namespace Ridgeline
 
         public static event Action Changed;
 
+        /// <summary>First-run setting: High on desktop, Medium in the browser (WebGL is slower).</summary>
+        static GraphicsLevel DefaultLevel => WebBridge.IsWeb ? GraphicsLevel.Medium : GraphicsLevel.High;
+
         public static GraphicsLevel Level
         {
             get
             {
-                if (level == null) level = (GraphicsLevel)Mathf.Clamp(PlayerPrefs.GetInt(Key, (int)GraphicsLevel.High), 0, 3);
+                if (level == null) level = (GraphicsLevel)Mathf.Clamp(PlayerPrefs.GetInt(Key, (int)DefaultLevel), 0, 3);
                 return level.Value;
             }
             set
@@ -39,6 +42,8 @@ namespace Ridgeline
         public static bool GlossyPaint => Level >= GraphicsLevel.Medium;
         /// <summary>Real-time reflection probe that follows the truck.</summary>
         public static bool Reflections => Level >= GraphicsLevel.High;
+        /// <summary>The detailed truck model instead of the low-poly one.</summary>
+        public static bool DetailedTruck => Level >= GraphicsLevel.High;
 
         /// <summary>Screen-space ambient occlusion (contact shadows).</summary>
         public static bool AmbientOcclusion => Level >= GraphicsLevel.High;

@@ -40,3 +40,24 @@
 - **Stages:** Scuffed (≥30% damage) gives grey smoke and 85% power. Battered (≥60%) gives dark smoke, a sputtering engine, 65% power and 80% top speed. Critical (≥85%) adds flames, 50% power and 65% top speed. At 100% the truck explodes, controls are disabled, and the player must respawn (Backspace) or restart (R).
 - **Respawn** always gives a fully repaired truck. If the truck was damaged, the repair adds a time penalty: Easy +5 s, Medium +5 s, Hard +10 s (set by `RaceManager.repairPenalty`). A restart gives a fresh truck.
 - **Visuals:** the body mesh dents at the hit point (the model is imported Read/Write) and the paint darkens with damage. Tuning lives in `TruckDamage` (Truck → Body).
+
+## HUD (in race)
+Built from code in RaceHud in the title-art palette (dark brown panels, orange edges, cream Inter text).
+Top left: crate icons + truck health bar. Top centre: timer (fixed-width digit cells) with a checkpoint split
+strip under it. Top right: level code, difficulty/theme, medal targets. Bottom: track progress (checkpoint ticks,
+ghost ring, truck dot, finish flag) and a controls hint that follows keyboard/controller and fades after 6 s.
+The HUD fades out at the finish for the cinematic and results.
+
+## Detailed truck (High / Ultra)
+Asset Store "Pickup model" in Assets/Pickup (git-ignored: its EULA allows shipping it in the game, not sharing it).
+Built into "Visual Detailed" containers next to the stock "Visual Stock" ones; TruckModelSwap shows one by
+graphics level. Same physics; the model is scaled to the wheelbase, bed lined up with the cargo floor, tyres sized
+to the physics wheels, suspension lowered by the lift. Crate slots are fitted inside both beds. Paint is tinted
+green via _BaseColor; damage dents every paint panel and tints per material slot (glass excluded).
+
+## Builds and releases
+Ridgeline > Build > Web / Windows / Linux write to Builds/ (git-ignored). Web: own template (splash loader,
+fullscreen button), gzip + decompression fallback for GitHub Pages, Forward renderer during the build (Forward+
+can freeze WebGL), no MSAA, default graphics Medium, Quit hidden, clipboard and save sync through a jslib.
+Tools/release/deploy-pages.ps1 force-pushes the web build to gh-pages; make-release.ps1 makes the Inno Setup
+installer, a portable zip and a Linux tar.gz with install.sh, and with -Publish a GitHub Release.

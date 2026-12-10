@@ -12,3 +12,9 @@
 *.mp3 binary
 *.ogg binary
 *.ttf binary
+*.ico binary
+*.jslib text eol=lf
+# Shell scripts and desktop files must keep Unix line endings for Linux players.
+*.sh text eol=lf
+*.desktop text eol=lf
+*.ps1 text eol=crlf

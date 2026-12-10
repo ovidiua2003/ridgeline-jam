@@ -5,15 +5,144 @@ using UnityEngine.UI;
 
 namespace Ridgeline
 {
-    /// <summary>Small helpers that build flat-styled uGUI elements from code (works at runtime, no sprites needed).</summary>
+    /// <summary>Small helpers that build uGUI elements from code (works at runtime; shapes are generated, no sprite assets).</summary>
     public static class Ui
     {
         public static readonly Color PanelColor = new Color(0.07f, 0.08f, 0.09f, 0.88f);
         public static readonly Color ButtonColor = new Color(0.22f, 0.25f, 0.27f, 1f);
         public static readonly Color Accent = new Color(0.95f, 0.62f, 0.18f, 1f);
 
-        static Font font;
-        public static Font Font => font != null ? font : (font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"));
+        // HUD palette, taken from the title art.
+        public static readonly Color HudPanel = new Color(0.15f, 0.09f, 0.045f, 0.80f);
+        public static readonly Color Cream = new Color(1f, 0.953f, 0.863f, 1f);
+        public static readonly Color Sand = new Color(0.98f, 0.78f, 0.46f, 1f);
+        public static readonly Color DarkBrown = new Color(0.12f, 0.07f, 0.03f, 0.9f);
+
+        static Font font, fontRegular, fontHeavy;
+        /// <summary>Default UI font: Inter SemiBold (Resources/Fonts), falling back to Unity's built-in font.</summary>
+        public static Font Font => font != null ? font : (font = LoadFont("Inter-SemiBold"));
+        public static Font FontRegular => fontRegular != null ? fontRegular : (fontRegular = LoadFont("Inter-Regular"));
+        /// <summary>Inter ExtraBold, for big numbers and callouts.</summary>
+        public static Font FontHeavy => fontHeavy != null ? fontHeavy : (fontHeavy = LoadFont("Inter-ExtraBold"));
+
+        static Font LoadFont(string name)
+        {
+            var f = Resources.Load<Font>("Fonts/" + name);
+            return f != null ? f : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        }
+
+        // ---------------------------------------------------------------- generated shapes
+
+        static Sprite rounded, ring, disc, discRing, checker;
+
+        /// <summary>Rounded rectangle, 9-sliced (corner radius 20 UI units at multiplier 1).</summary>
+        public static Sprite Rounded => rounded != null ? rounded : (rounded = MakeRounded(0f));
+        /// <summary>Rounded rectangle outline (3 px line), 9-sliced, to frame a Rounded panel.</summary>
+        public static Sprite Ring => ring != null ? ring : (ring = MakeRounded(3f));
+        public static Sprite Disc => disc != null ? disc : (disc = MakeDisc(0f));
+        public static Sprite DiscRing => discRing != null ? discRing : (discRing = MakeDisc(5f));
+        public static Sprite Checker => checker != null ? checker : (checker = MakeChecker());
+
+        const int ShapeSize = 64;
+        const float CornerRadius = 20f;
+
+        static Texture2D NewTex(int w, int h, FilterMode filter)
+        {
+            var t = new Texture2D(w, h, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = filter, hideFlags = HideFlags.DontSave };
+            return t;
+        }
+
+        /// <summary>Signed distance to a rounded box; line &gt; 0 gives an outline of that width instead of a fill.</summary>
+        static Sprite MakeRounded(float line)
+        {
+            int n = ShapeSize;
+            var tex = NewTex(n, n, FilterMode.Bilinear);
+            var px = new Color32[n * n];
+            float half = n * 0.5f, r = CornerRadius;
+            for (int y = 0; y < n; y++)
+            for (int x = 0; x < n; x++)
+            {
+                float qx = Mathf.Abs(x + 0.5f - half) - (half - r);
+                float qy = Mathf.Abs(y + 0.5f - half) - (half - r);
+                float outside = new Vector2(Mathf.Max(qx, 0f), Mathf.Max(qy, 0f)).magnitude + Mathf.Min(Mathf.Max(qx, qy), 0f) - r;
+                float a = Mathf.Clamp01(0.5f - outside);                       // inside the shape
+                if (line > 0f) a *= Mathf.Clamp01(outside + line + 0.5f);      // ...but only near its edge
+                px[y * n + x] = new Color32(255, 255, 255, (byte)(a * 255f));
+            }
+            tex.SetPixels32(px);
+            tex.Apply(false, true);
+            float b = r + 2f;
+            return Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(b, b, b, b));
+        }
+
+        static Sprite MakeDisc(float line)
+        {
+            int n = ShapeSize;
+            var tex = NewTex(n, n, FilterMode.Bilinear);
+            var px = new Color32[n * n];
+            float c = n * 0.5f, r = c - 1f;
+            for (int y = 0; y < n; y++)
+            for (int x = 0; x < n; x++)
+            {
+                float d = new Vector2(x + 0.5f - c, y + 0.5f - c).magnitude - r;
+                float a = Mathf.Clamp01(0.5f - d);
+                if (line > 0f) a *= Mathf.Clamp01(d + line + 0.5f);
+                px[y * n + x] = new Color32(255, 255, 255, (byte)(a * 255f));
+            }
+            tex.SetPixels32(px);
+            tex.Apply(false, true);
+            return Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), 100f);
+        }
+
+        static Sprite MakeChecker()
+        {
+            const int n = 4;
+            var tex = NewTex(n, n, FilterMode.Point);
+            for (int y = 0; y < n; y++)
+            for (int x = 0; x < n; x++)
+                tex.SetPixel(x, y, ((x + y) & 1) == 0 ? Color.white : new Color(0.1f, 0.1f, 0.1f));
+            tex.Apply(false, true);
+            return Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), 100f);
+        }
+
+        /// <summary>A rounded box image. radiusScale 1 = 20-unit corners; 2 = 10-unit corners, and so on.</summary>
+        public static Image Box(Transform parent, string name, Color color, float radiusScale = 1f, bool outline = false)
+        {
+            var img = Rect(name, parent).gameObject.AddComponent<Image>();
+            img.sprite = outline ? Ring : Rounded;
+            img.type = Image.Type.Sliced;
+            img.pixelsPerUnitMultiplier = radiusScale;
+            img.color = color;
+            img.raycastTarget = false;
+            return img;
+        }
+
+        /// <summary>Places a rect by anchor/pivot (both set to the same point), position and size.</summary>
+        public static RectTransform Place(RectTransform rt, Vector2 anchor, Vector2 pos, Vector2 size)
+        {
+            rt.anchorMin = rt.anchorMax = rt.pivot = anchor;
+            rt.anchoredPosition = pos;
+            rt.sizeDelta = size;
+            return rt;
+        }
+
+        /// <summary>Free-floating (non-layout) HUD text with a soft dark shadow so it reads over any scenery.</summary>
+        public static Text HudText(Transform parent, string name, Font f, int size, TextAnchor align, Color color)
+        {
+            var t = Rect(name, parent).gameObject.AddComponent<Text>();
+            t.font = f;
+            t.fontSize = size;
+            t.alignment = align;
+            t.color = color;
+            t.supportRichText = true;
+            t.horizontalOverflow = HorizontalWrapMode.Overflow;
+            t.verticalOverflow = VerticalWrapMode.Overflow;
+            t.raycastTarget = false;
+            var sh = t.gameObject.AddComponent<Shadow>();
+            sh.effectColor = new Color(0.08f, 0.04f, 0.02f, 0.75f);
+            sh.effectDistance = new Vector2(2f, -2f);
+            return t;
+        }
 
         public static RectTransform Rect(string name, Transform parent)
         {

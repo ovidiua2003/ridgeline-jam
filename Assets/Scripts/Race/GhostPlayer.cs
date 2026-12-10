@@ -21,6 +21,8 @@ namespace Ridgeline
 
         public bool HasGhost => data != null && data.FrameCount > 1;
         public bool IsShown => userVisible && HasGhost;
+        /// <summary>The ghost truck's current world x (NaN before it is built).</summary>
+        public float CurrentX => body != null ? body.position.x : float.NaN;
 
         public void Build()
         {
@@ -37,6 +39,7 @@ namespace Ridgeline
                 CloneVisuals(source.wheels[i].transform, wt);
                 wheels[i] = wt;
             }
+            ApplyModel();
             Refresh();
         }
 
@@ -44,16 +47,30 @@ namespace Ridgeline
         {
             foreach (Transform child in from)
             {
-                if (child.GetComponent<MeshRenderer>() == null) continue; // skip audio/fx objects
+                // Model parts, including the stock/detailed containers; skip audio, effects, lights, probes.
+                bool container = child.name == TruckModelSwap.StockName || child.name == TruckModelSwap.DetailedName;
+                if (!container && child.GetComponent<MeshRenderer>() == null) continue;
                 var copy = Instantiate(child.gameObject, to, false);
                 copy.name = child.name;
-                foreach (var r in copy.GetComponentsInChildren<Renderer>())
+                foreach (var r in copy.GetComponentsInChildren<Renderer>(true))
                 {
-                    r.sharedMaterial = ghostMaterial;
+                    var mats = new Material[r.sharedMaterials.Length];
+                    for (int i = 0; i < mats.Length; i++) mats[i] = ghostMaterial;
+                    r.sharedMaterials = mats;
                     r.shadowCastingMode = ShadowCastingMode.Off;
                     r.receiveShadows = false;
                 }
             }
+        }
+
+        // The ghost shows the same truck model (stock or detailed) as the graphics setting.
+        void OnEnable() => GraphicsQuality.Changed += ApplyModel;
+        void OnDisable() => GraphicsQuality.Changed -= ApplyModel;
+
+        void ApplyModel()
+        {
+            TruckModelSwap.ApplyTo(body);
+            if (wheels != null) foreach (var w in wheels) TruckModelSwap.ApplyTo(w);
         }
 
         public void Load(GhostData d)

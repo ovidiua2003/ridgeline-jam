@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace Ridgeline
@@ -40,6 +41,9 @@ namespace Ridgeline
         [Header("Visuals")]
         public MeshFilter bodyMesh;
         public Renderer bodyRenderer;
+        [Tooltip("More body panels to dent and darken (the detailed truck model). Hidden ones dent too, so switching graphics keeps the damage.")]
+        public MeshFilter[] extraMeshes;
+        public Renderer[] extraRenderers;
         public ParticleSystem smoke;
         public ParticleSystem fire;
         public ParticleSystem explosion;
@@ -67,10 +71,16 @@ namespace Ridgeline
         // Body hits around a touchdown, held until we know whether the landing was clean.
         float pendingAmount, pendingSince;
         Vector3 pendingPoint, pendingDir;
-        Mesh dentMesh;
-        Vector3[] baseVerts, verts;
-        float[] dentDepth;
+        class DentTarget
+        {
+            public MeshFilter filter;
+            public Mesh mesh;
+            public Vector3[] baseVerts, verts;
+            public float[] depth;
+        }
+        List<DentTarget> dentTargets;
         MaterialPropertyBlock mpb;
+        Color lastTint = Color.white;
         static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
 
         void Awake()
@@ -169,13 +179,15 @@ namespace Ridgeline
             Health = Mathf.Clamp(health, 1f, 100f);
             Destroyed = false;
             truck.ControlsEnabled = true;
-            if (Health >= 100f && dentMesh != null && baseVerts != null)
-            {
-                Array.Copy(baseVerts, verts, verts.Length);
-                Array.Clear(dentDepth, 0, dentDepth.Length);
-                dentMesh.vertices = verts;
-                dentMesh.RecalculateNormals();
-            }
+            if (Health >= 100f && dentTargets != null)
+                foreach (var d in dentTargets)
+                {
+                    Array.Copy(d.baseVerts, d.verts, d.verts.Length);
+                    Array.Clear(d.depth, 0, d.depth.Length);
+                    d.mesh.vertices = d.verts;
+                    d.mesh.RecalculateNormals();
+                    d.mesh.RecalculateBounds();
+                }
             UpdateImpairment();
         }
 
@@ -212,13 +224,30 @@ namespace Ridgeline
                 em.rateOverTime = (d >= 0.85f || Destroyed ? 22f : 0f) * GraphicsQuality.ParticleScale;
             }
 
-            if (bodyRenderer != null)
+            var tint = Destroyed ? new Color(0.25f, 0.22f, 0.2f) : Color.Lerp(Color.white, new Color(0.62f, 0.56f, 0.5f), d);
+            if (tint != lastTint)
             {
-                mpb ??= new MaterialPropertyBlock();
-                bodyRenderer.GetPropertyBlock(mpb);
-                var tint = Destroyed ? new Color(0.25f, 0.22f, 0.2f) : Color.Lerp(Color.white, new Color(0.62f, 0.56f, 0.5f), d);
-                mpb.SetColor(BaseColor, tint);
-                bodyRenderer.SetPropertyBlock(mpb);
+                lastTint = tint;
+                Tint(bodyRenderer, tint);
+                if (extraRenderers != null) foreach (var r in extraRenderers) Tint(r, tint);
+            }
+        }
+
+        /// <summary>Darkens each opaque material slot of a renderer (paint colour x tint); glass is left alone.</summary>
+        void Tint(Renderer r, Color tint)
+        {
+            if (r == null) return;
+            mpb ??= new MaterialPropertyBlock();
+            var mats = r.sharedMaterials;
+            for (int i = 0; i < mats.Length; i++)
+            {
+                var m = mats[i];
+                if (m == null || !m.HasProperty(BaseColor) || m.renderQueue >= 2500) continue;
+                Color c = m.GetColor(BaseColor) * tint;
+                c.a = m.GetColor(BaseColor).a;
+                r.GetPropertyBlock(mpb, i);
+                mpb.SetColor(BaseColor, c);
+                r.SetPropertyBlock(mpb, i);
             }
         }
 
@@ -229,49 +258,72 @@ namespace Ridgeline
         /// </summary>
         void Dent(Vector3 worldPoint, Vector3 worldDirection, float amount)
         {
-            if (bodyMesh == null) return;
-            if (dentMesh == null)
-            {
-                var src = bodyMesh.sharedMesh;
-                if (src == null || !src.isReadable)
-                {
-                    if (src != null && !src.isReadable) Debug.LogWarning("[Ridgeline] Truck mesh is not Read/Write enabled; dents are off. Rebuild with Ridgeline > Build Game.");
-                    bodyMesh = null;
-                    return;
-                }
-                dentMesh = Instantiate(src);
-                dentMesh.name = src.name + " (dented)";
-                bodyMesh.sharedMesh = dentMesh;
-                baseVerts = dentMesh.vertices;
-                verts = (Vector3[])baseVerts.Clone();
-                dentDepth = new float[verts.Length];
-            }
+            if (dentTargets == null) CollectDentTargets();
+            foreach (var d in dentTargets) DentOne(d, worldPoint, worldDirection, amount);
+        }
 
-            var t = bodyMesh.transform;
-            float scale = Mathf.Max(0.001f, t.lossyScale.x);
+        void CollectDentTargets()
+        {
+            dentTargets = new List<DentTarget>();
+            var filters = new List<MeshFilter>();
+            if (bodyMesh != null) filters.Add(bodyMesh);
+            if (extraMeshes != null) filters.AddRange(extraMeshes);
+            bool warned = false;
+            foreach (var f in filters)
+            {
+                if (f == null) continue;
+                var src = f.sharedMesh;
+                if (src == null) continue;
+                if (!src.isReadable)
+                {
+                    if (!warned) Debug.LogWarning("[Ridgeline] Truck mesh '" + src.name + "' is not Read/Write enabled; it won't dent. Rebuild with Ridgeline > Build Game.");
+                    warned = true;
+                    continue;
+                }
+                var mesh = Instantiate(src);
+                mesh.name = src.name + " (dented)";
+                f.sharedMesh = mesh;
+                var v = mesh.vertices;
+                dentTargets.Add(new DentTarget { filter = f, mesh = mesh, baseVerts = v, verts = (Vector3[])v.Clone(), depth = new float[v.Length] });
+            }
+        }
+
+        /// <summary>
+        /// Pushes one mesh's vertices near the hit in the direction of the impact. Distance is measured along
+        /// the truck's length and height only (physics is 2D, the body is 3D), so a hit dents the whole
+        /// cross-section there.
+        /// </summary>
+        void DentOne(DentTarget d, Vector3 worldPoint, Vector3 worldDirection, float amount)
+        {
+            var t = d.filter.transform;
+            Vector3 ls = t.lossyScale;
+            float scale = Mathf.Max(0.0001f, (Mathf.Abs(ls.x) + Mathf.Abs(ls.y) + Mathf.Abs(ls.z)) / 3f);
             Vector3 localDir = t.InverseTransformDirection(worldDirection.normalized).normalized;
             // Every damaging hit leaves a visible dent (at least 8 cm), bigger hits up to 25 cm.
             float push = Mathf.Clamp(amount * dentPerDamage, 0.08f, 0.25f) / scale;   // local units
             float limit = maxDent / scale;
+            var verts = d.verts;
+            var depth = d.depth;
+            var m = t.localToWorldMatrix;
             bool changed = false;
             for (int i = 0; i < verts.Length; i++)
             {
-                Vector3 w = t.TransformPoint(verts[i]);
+                Vector3 w = m.MultiplyPoint3x4(verts[i]);
                 float dx = w.x - worldPoint.x, dy = w.y - worldPoint.y;
                 float dist = Mathf.Sqrt(dx * dx + dy * dy);
-                if (dist >= dentRadius || dentDepth[i] >= limit) continue;
+                if (dist >= dentRadius || depth[i] >= limit) continue;
                 float f = 1f - dist / dentRadius;
                 // Crumple: vary the depth per vertex so the metal buckles instead of sinking evenly.
                 float crumple = 0.6f + 0.8f * Mathf.Abs(Mathf.Sin(i * 12.9898f) * 43758.5453f % 1f);
-                float step = Mathf.Min(push * f * crumple, limit - dentDepth[i]);
-                dentDepth[i] += step;
+                float step = Mathf.Min(push * f * crumple, limit - depth[i]);
+                depth[i] += step;
                 verts[i] += localDir * step;
                 changed = true;
             }
             if (!changed) return;
-            dentMesh.vertices = verts;
-            dentMesh.RecalculateNormals();
-            dentMesh.RecalculateBounds();
+            d.mesh.vertices = verts;
+            d.mesh.RecalculateNormals();
+            d.mesh.RecalculateBounds();
         }
     }
 }

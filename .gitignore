@@ -45,3 +45,8 @@ Desktop.ini
 # Raw downloaded sound packs (processed copies live in Assets/Audio)
 /SoundSources/
 /ArtSources/
+
+# Asset Store pickup (High/Ultra truck): its licence allows shipping it inside the game but not sharing
+# the files, so it stays out of the repo. Without it, the game uses the stock truck on every setting.
+/[Aa]ssets/Pickup/
+/[Aa]ssets/Pickup.meta

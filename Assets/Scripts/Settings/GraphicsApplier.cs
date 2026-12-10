@@ -86,7 +86,7 @@ namespace Ridgeline
                     case GraphicsLevel.High: urp.shadowDistance = 110f; urp.shadowCascadeCount = 4; SetShadowRes(urp, 2048); break;
                     default: urp.shadowDistance = 160f; urp.shadowCascadeCount = 4; SetShadowRes(urp, 4096); break;
                 }
-                urp.msaaSampleCount = level == GraphicsLevel.Ultra ? 4 : 1;
+                urp.msaaSampleCount = level == GraphicsLevel.Ultra && !WebBridge.IsWeb ? 4 : 1; // MSAA can black out WebGL in Unity 6
             }
 
             if (ambientOcclusion != null) ambientOcclusion.SetActive(GraphicsQuality.AmbientOcclusion);

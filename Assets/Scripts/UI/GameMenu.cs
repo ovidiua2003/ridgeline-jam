@@ -120,7 +120,7 @@ namespace Ridgeline
 
         void Copy(Button b)
         {
-            GUIUtility.systemCopyBuffer = race.LevelCode;
+            WebBridge.CopyText(race.LevelCode);
             Ui.SetLabel(b, "Copied!");
         }
 

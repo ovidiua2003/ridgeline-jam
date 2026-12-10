@@ -1601,6 +1601,7 @@ namespace Ridgeline.EditorTools
             }
             var model = PrepareTruckModel(ModelSpec.halfWheelbase * 2f);
             spec = model != null ? ModelSpec : BoxSpec;
+            DetailedTruck detailed = null;
             float radius = model != null ? model.wheelRadius * spec.wheelScale : spec.wheelRadius;
             start.y = Mathf.Max(start.y, -spec.wheelY + radius + 0.2f); // spawn just above the ground
 
@@ -1624,12 +1625,17 @@ namespace Ridgeline.EditorTools
                 Vector3 mid = (Avg(model.front) + Avg(model.back)) * 0.5f;
                 Vector3 target = new Vector3(start.x, start.y + spec.modelWheelY, 0f);
                 model.root.transform.position += target - mid;
-                model.body.SetParent(body.transform, true);
-                foreach (var w in model.back) AttachWheel(w, rear.transform, spec.wheelScale);
-                foreach (var w in model.front) AttachWheel(w, front.transform, spec.wheelScale);
+                // Stock parts live in "Visual Stock" containers so the detailed model can replace them (TruckModelSwap).
+                model.body.SetParent(VisualContainer(body.transform, TruckModelSwap.StockName), true);
+                foreach (var w in model.back) AttachWheel(w, VisualContainer(rear.transform, TruckModelSwap.StockName), spec.wheelScale);
+                foreach (var w in model.front) AttachWheel(w, VisualContainer(front.transform, TruckModelSwap.StockName), spec.wheelScale);
                 Object.DestroyImmediate(model.root);
 
                 AddPaintAndReflections(body, model);
+                detailed = BuildDetailedTruck(body, rear.transform, front.transform, spec, radius);
+                if (detailed != null) spec = FitCargo(spec, detailed);
+                var swap = body.AddComponent<TruckModelSwap>();
+                swap.roots = new[] { body.transform, rear.transform, front.transform };
 
                 var b = model.body.GetComponentInChildren<Renderer>().bounds;
                 Debug.Log($"[Ridgeline] Truck model placed. Body bounds (local): {b.min - body.transform.position} .. {b.max - body.transform.position}, wheel radius {radius:0.000}");
@@ -1662,6 +1668,11 @@ namespace Ridgeline.EditorTools
                 dmg.dentRadius = 0.75f;
                 dmg.dentPerDamage = 0.02f;
                 dmg.cleanLandingFactor = 0f;
+                if (detailed != null)
+                {
+                    dmg.extraMeshes = detailed.paintMeshes.ToArray();
+                    dmg.extraRenderers = detailed.paintRenderers.ToArray();
+                }
             }
             else dmg.enginePoint = new Vector3(1.3f, 0.3f, 0f);
             return tc;
@@ -1725,6 +1736,261 @@ namespace Ridgeline.EditorTools
             paint.plain = plain;
             paint.glossy = glossy;
             paint.probe = probe;
+        }
+
+        static Transform VisualContainer(Transform parent, string name)
+        {
+            var t = parent.Find(name);
+            if (t != null) return t;
+            t = new GameObject(name).transform;
+            t.SetParent(parent, false);
+            return t;
+        }
+
+        // ================= Detailed truck (Graphics: High and Ultra) =================
+
+        const string DetailedPrefabPath = "Assets/Pickup/Prefabs/PickUp_Mate.prefab";
+        const string DetailedModelPath = "Assets/Pickup/FBX/PickUp.FBX";
+        const string DetailedTexDir = "Assets/Pickup/Textures/";
+        /// <summary>Paint colour of the detailed truck (its body texture is neutral, the colour comes from here).</summary>
+        static readonly Color DetailedPaint = new Color(0.20f, 0.47f, 0.22f);
+
+        class DetailedTruck
+        {
+            public readonly List<MeshFilter> paintMeshes = new List<MeshFilter>();
+            public readonly List<Renderer> paintRenderers = new List<Renderer>();
+            public float bedRearX = float.NegativeInfinity, bedFrontX = float.PositiveInfinity; // bed outer ends, body-local x
+        }
+
+        /// <summary>
+        /// Crate slots that fit inside both trucks' beds (they share the physics crates): the overlap of the stock bed
+        /// (tailgate to cab) and the detailed model's bed, split into three evenly spaced crates.
+        /// </summary>
+        static TruckSpec FitCargo(TruckSpec s, DetailedTruck d)
+        {
+            const float stockRear = -2.09f, stockFront = -0.44f; // tailgate inner face, back of the cab (colliders)
+            const float gap = 0.03f;
+            float lo = Mathf.Max(stockRear, d.bedRearX + 0.09f);   // inside the tailgate
+            float hi = Mathf.Min(stockFront, d.bedFrontX - 0.06f); // clear of the cab wall
+            float size = Mathf.Min(s.crateSize, (hi - lo - 4f * gap) / 3f);
+            var fit = new TruckSpec
+            {
+                halfWheelbase = s.halfWheelbase, wheelY = s.wheelY, wheelRadius = s.wheelRadius, bedFloorY = s.bedFloorY,
+                modelWheelY = s.modelWheelY, wheelScale = s.wheelScale, colliders = s.colliders, cargoArea = s.cargoArea,
+                crateSize = size,
+                crateSlotsX = new[] { 0, 1, 2 }.Select(i => lo + gap + size * 0.5f + i * (size + gap)).ToArray(),
+            };
+            Debug.Log($"[Ridgeline] Cargo fitted to both beds: {lo:0.00}..{hi:0.00} m, crates {size:0.00} m at " +
+                      string.Join(", ", fit.crateSlotsX.Select(x => x.ToString("0.00"))));
+            return fit;
+        }
+
+        static readonly string[] RunningGear = { "Arm", "Shock", "Spring", "Hub", "Break", "Brake", "Axle", "Stretcher", "TieRod", "SteeringRack", "Cardan", "Shank" };
+
+        /// <summary>
+        /// Adds the detailed pickup (Assets/Pickup) in "Visual Detailed" containers: turned to face +X, scaled to the
+        /// physics wheelbase, the bed floor lined up with the cargo floor, tyres moved onto and sized to the physics
+        /// wheels, and the suspension parts lowered by the same lift. Null if the model isn't in the project.
+        /// </summary>
+        static DetailedTruck BuildDetailedTruck(GameObject body, Transform rearWheel, Transform frontWheel, TruckSpec spec, float physicsRadius)
+        {
+            if (AssetDatabase.LoadAssetAtPath<GameObject>(DetailedPrefabPath) == null)
+            {
+                Debug.Log("[Ridgeline] No detailed truck at " + DetailedPrefabPath + "; High and Ultra use the stock truck.");
+                return null;
+            }
+            if (AssetImporter.GetAtPath(DetailedModelPath) is ModelImporter mi && !mi.isReadable)
+            {
+                mi.isReadable = true; // dents
+                mi.SaveAndReimport();
+            }
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(DetailedPrefabPath);
+            var mats = DetailedMaterials();
+
+            var go = Object.Instantiate(prefab);
+            go.transform.position = Vector3.zero;
+            foreach (var c in go.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(c);
+            foreach (var c in go.GetComponentsInChildren<MonoBehaviour>(true)) Object.DestroyImmediate(c);
+            foreach (var c in go.GetComponentsInChildren<Animator>(true)) Object.DestroyImmediate(c);
+            foreach (var c in go.GetComponentsInChildren<Rigidbody>(true)) Object.DestroyImmediate(c);
+
+            var wheels = new List<Transform>();
+            Transform nose = null, hood = null, engine = null, bed = null, mainBody = null;
+            foreach (var t in go.GetComponentsInChildren<Transform>(true))
+            {
+                if (t.name.StartsWith("Wheel") && t.GetComponent<Renderer>() != null) wheels.Add(t);
+                else if (t.name == "FrontBumper") nose = t;
+                else if (t.name == "HOOD") hood = t;
+                else if (t.name == "Engine") engine = t;
+                else if (t.name == "Body2") bed = t;
+                else if (t.name == "Body") mainBody = t;
+            }
+            // The engine mesh spans most of the truck, so the bumper (or hood) marks the front more reliably.
+            nose = nose != null ? nose : hood != null ? hood : engine;
+            if (wheels.Count < 4 || nose == null || mainBody == null)
+            {
+                Debug.LogWarning($"[Ridgeline] Detailed truck: expected 4 wheels, FrontBumper and Body (found {wheels.Count} wheels). Using the stock truck.");
+                Object.DestroyImmediate(go);
+                return null;
+            }
+
+            Vector3 Centre(Transform t) => t.GetComponent<Renderer>().bounds.center;
+            Vector3 AvgCentre(IEnumerable<Transform> ts) { var v = Vector3.zero; int n = 0; foreach (var t in ts) { v += Centre(t); n++; } return v / n; }
+
+            // Front wheels are the pair nearer the front bumper, along whichever horizontal axis the wheels spread most.
+            Vector3 all = AvgCentre(wheels);
+            float spreadX = wheels.Max(w => Centre(w).x) - wheels.Min(w => Centre(w).x);
+            float spreadZ = wheels.Max(w => Centre(w).z) - wheels.Min(w => Centre(w).z);
+            Vector3 axis = spreadX > spreadZ ? Vector3.right : Vector3.forward;
+            if (Vector3.Dot(Centre(nose) - all, axis) < 0f) axis = -axis;
+            var ordered = wheels.OrderByDescending(w => Vector3.Dot(Centre(w), axis)).ToList();
+            var front = ordered.Take(2).ToList();
+            var back = ordered.Skip(2).Take(2).ToList();
+
+            Vector3 fwd = AvgCentre(front) - AvgCentre(back);
+            fwd.y = 0f;
+            go.transform.rotation = Quaternion.AngleAxis(Vector3.SignedAngle(fwd, Vector3.right, Vector3.up), Vector3.up) * go.transform.rotation;
+            go.transform.localScale *= spec.halfWheelbase * 2f / fwd.magnitude;
+
+            // Bed floor on the cargo floor, wheelbase centred on the body.
+            Vector3 mid = (AvgCentre(front) + AvgCentre(back)) * 0.5f;
+            float bedBottom = (bed != null ? bed : mainBody).GetComponent<Renderer>().bounds.min.y;
+            Vector3 bodyPos = body.transform.position;
+            go.transform.position += new Vector3(bodyPos.x - mid.x, bodyPos.y + spec.bedFloorY - 0.04f - bedBottom, bodyPos.z - mid.z);
+
+            mid = (AvgCentre(front) + AvgCentre(back)) * 0.5f;
+            float lift = (mid.y - bodyPos.y) - spec.wheelY;   // how far the model's own axles sit above the physics axles
+            float tyreRadius = wheels[0].GetComponent<Renderer>().bounds.extents.y;
+            float tyreScale = physicsRadius / Mathf.Max(0.01f, tyreRadius);
+
+            var bodyVis = VisualContainer(body.transform, TruckModelSwap.DetailedName);
+            var rearVis = VisualContainer(rearWheel, TruckModelSwap.DetailedName);
+            var frontVis = VisualContainer(frontWheel, TruckModelSwap.DetailedName);
+
+            // Everything except the tyres goes on the body; suspension parts drop with the lift kit.
+            var parts = mainBody.parent.Cast<Transform>().Where(t => !wheels.Contains(t)).ToList();
+            foreach (var t in parts)
+            {
+                t.SetParent(bodyVis, true);
+                if (RunningGear.Any(g => t.name.Contains(g))) t.position -= new Vector3(0f, lift, 0f);
+            }
+            foreach (var w in wheels)
+            {
+                var target = front.Contains(w) ? frontVis : rearVis;
+                w.SetParent(target, true);
+                w.localScale *= tyreScale;
+                Vector3 c = Centre(w);
+                w.position += new Vector3(target.position.x - c.x, target.position.y - c.y, 0f);
+            }
+            Object.DestroyImmediate(go);
+
+            var result = new DetailedTruck();
+            foreach (var vis in new[] { bodyVis, rearVis, frontVis })
+            {
+                SetLayer(vis, TruckVisualLayer);
+                foreach (var r in vis.GetComponentsInChildren<Renderer>(true))
+                {
+                    var slots = r.sharedMaterials;
+                    bool paint = false;
+                    for (int i = 0; i < slots.Length; i++)
+                    {
+                        string n = slots[i] != null ? slots[i].name : "";
+                        string key = n.Contains("Window") ? "Glass" : n.Contains("Wheel") ? "Wheel" : n.Contains("Light") ? "Lights"
+                                   : n.Contains("Floor") ? "Interior" : n.Contains("Frame") ? "Frame"
+                                   : n.Contains("Mate") || n.Contains("Metallic") || n.Contains("Damaged") ? "Body" : "Frame";
+                        slots[i] = mats[key];
+                        paint |= key == "Body";
+                    }
+                    r.sharedMaterials = slots;
+                    if (paint && vis == bodyVis && r.TryGetComponent<MeshFilter>(out var mf))
+                    {
+                        result.paintMeshes.Add(mf);
+                        result.paintRenderers.Add(r);
+                    }
+                }
+            }
+            if (bed != null)
+            {
+                var bb = bed.GetComponent<Renderer>().bounds;
+                result.bedRearX = bb.min.x - bodyPos.x;
+                result.bedFrontX = bb.max.x - bodyPos.x;
+            }
+            Debug.Log($"[Ridgeline] Detailed truck placed: bed {result.bedRearX:0.00}..{result.bedFrontX:0.00} m, lift {lift:0.00} m, tyres x{tyreScale:0.00}, {result.paintMeshes.Count} paint panels.");
+            return result;
+        }
+
+        static Dictionary<string, Material> DetailedMaterials()
+        {
+            EnsureFolder(MatDir, "HD");
+            string body = DetailedTexDir + "Body/2048/Metallic/Metallic_2048_";
+            string frame = DetailedTexDir + "Frame/2048/FrameTextures_Dirt_2048/Frame_Dirt_2048_";
+            string wheel = DetailedTexDir + "Wheel/Wheel_Dirt/Wheel_Dirt_";
+            string lights = DetailedTexDir + "Lights/Lights/Lights_";
+            return new Dictionary<string, Material>
+            {
+                ["Body"] = TexturedLit("Truck_HD_Body", body + "AlbedoTransparency.png", body + "MetallicSmoothness.png", body + "Normal.png", DetailedPaint),
+                ["Frame"] = TexturedLit("Truck_HD_Frame", frame + "AlbedoTransparency.png", frame + "MetallicSmoothness.png", frame + "Normal.png", Color.white),
+                ["Wheel"] = TexturedLit("Truck_HD_Wheel", wheel + "AlbedoTransparency.png", wheel + "MetallicSmoothness.png", wheel + "Normal.png", Color.white),
+                ["Lights"] = TexturedLit("Truck_HD_Lights", lights + "AlbedoTransparency.png", lights + "MetallicSmoothness.png", lights + "Normal.png", Color.white),
+                ["Interior"] = Mat("HD/Truck_HD_Interior", new Color(0.08f, 0.08f, 0.1f), 0.3f),
+                ["Glass"] = GlassMat("HD/Truck_HD_Glass", new Color(0.05f, 0.07f, 0.09f, 0.6f)),
+            };
+        }
+
+        /// <summary>URP Lit with albedo, metallic (R) + smoothness (A) and normal maps, tinted by color.</summary>
+        static Material TexturedLit(string name, string albedo, string metallicSmoothness, string normal, Color color)
+        {
+            var m = Mat("HD/" + name, color, 1f, 1f);
+            var a = AssetDatabase.LoadAssetAtPath<Texture2D>(albedo);
+            if (a == null) Debug.LogWarning("[Ridgeline] Missing texture " + albedo);
+            m.SetTexture("_BaseMap", a);
+            if (ImportAs(metallicSmoothness, TextureImporterType.Default, false) is Texture2D ms)
+            {
+                m.SetTexture("_MetallicGlossMap", ms);
+                m.EnableKeyword("_METALLICSPECGLOSSMAP");
+            }
+            else m.SetFloat("_Metallic", 0f);
+            m.SetFloat("_SmoothnessTextureChannel", 0f); // smoothness from the metallic map's alpha
+            m.DisableKeyword("_SMOOTHNESS_TEXTURE_ALBEDO_CHANNEL_A");
+            if (ImportAs(normal, TextureImporterType.NormalMap, false) is Texture2D n)
+            {
+                m.SetTexture("_BumpMap", n);
+                m.SetFloat("_BumpScale", 1f);
+                m.EnableKeyword("_NORMALMAP");
+            }
+            EditorUtility.SetDirty(m);
+            return m;
+        }
+
+        /// <summary>Loads a texture, fixing its import type (normal map) and colour space (data maps are linear).</summary>
+        static Texture2D ImportAs(string path, TextureImporterType type, bool srgb)
+        {
+            if (!(AssetImporter.GetAtPath(path) is TextureImporter ti)) return null;
+            if (ti.textureType != type || ti.sRGBTexture != srgb)
+            {
+                ti.textureType = type;
+                ti.sRGBTexture = srgb;
+                ti.SaveAndReimport();
+            }
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+        }
+
+        static Material GlassMat(string name, Color color)
+        {
+            var m = Mat(name, color, 0.95f);
+            m.SetFloat("_Surface", 1f);
+            m.SetFloat("_Blend", 0f);
+            m.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            m.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            m.SetFloat("_SrcBlendAlpha", (float)UnityEngine.Rendering.BlendMode.One);
+            m.SetFloat("_DstBlendAlpha", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            m.SetFloat("_ZWrite", 0f);
+            m.SetOverrideTag("RenderType", "Transparent");
+            m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            m.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            m.SetShaderPassEnabled("ShadowCaster", false);
+            EditorUtility.SetDirty(m);
+            return m;
         }
 
         /// <summary>Moves a model wheel onto its physics wheel (centred on the axle) and enlarges it.</summary>
@@ -1868,16 +2134,8 @@ namespace Ridgeline.EditorTools
             scaler.matchWidthOrHeight = 0.5f;
             go.AddComponent<GraphicRaycaster>();
 
+            // The HUD lays itself out from code (RaceHud.Build) in the title-art style.
             var hud = go.AddComponent<RaceHud>();
-            hud.timerText = MakeText(go.transform, "Timer", new Vector2(0.5f, 1f), new Vector2(0f, -30f), new Vector2(600f, 90f), 64, TextAnchor.UpperCenter, Color.white);
-            hud.cargoText = MakeText(go.transform, "Cargo", new Vector2(0f, 1f), new Vector2(40f, -30f), new Vector2(500f, 70f), 40, TextAnchor.UpperLeft, Color.white);
-            hud.popupText = MakeText(go.transform, "Popup", new Vector2(0.5f, 0.5f), new Vector2(0f, 220f), new Vector2(1400f, 120f), 72, TextAnchor.MiddleCenter, Color.white);
-            hud.damageText = MakeText(go.transform, "Damage", new Vector2(0f, 1f), new Vector2(40f, -84f), new Vector2(600f, 60f), 34, TextAnchor.UpperLeft, Color.white);
-            hud.levelText = MakeText(go.transform, "Level", new Vector2(1f, 1f), new Vector2(-40f, -34f), new Vector2(800f, 50f), 30, TextAnchor.UpperRight, new Color(1f, 1f, 1f, 0.85f));
-            hud.centerText = MakeText(go.transform, "Center", new Vector2(0.5f, 0.5f), new Vector2(0f, -20f), new Vector2(1200f, 560f), 48, TextAnchor.MiddleCenter, Color.white);
-            MakeText(go.transform, "Controls", new Vector2(0.5f, 0f), new Vector2(0f, 24f), new Vector2(1800f, 50f), 24, TextAnchor.LowerCenter, new Color(1f, 1f, 1f, 0.75f))
-                .text = "W / ↑ / RT: gas     S / ↓ / LT: brake & reverse     A D / ← → / stick: tilt     Backspace / Y: checkpoint     R: restart     G / Back: ghost     Esc / Start: menu";
-            hud.popupText.enabled = false;
             return hud;
         }
 

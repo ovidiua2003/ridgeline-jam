@@ -110,6 +110,12 @@ MonoBehaviour:
   - {fileID: 2100000, guid: dcb91dcb967a0a0429df0a96cd29be3d, type: 2}
   - {fileID: 2100000, guid: f0227ccc754233e4486e11619a440414, type: 2}
   - {fileID: 2100000, guid: ce2244c3a6cb1d34b91e4b0a86e2d138, type: 2}
+  - {fileID: 2100000, guid: 3bdcd50eca812da4894e530e68213508, type: 2}
+  - {fileID: 2100000, guid: 70b7d5353200b9c4791023524f8f0b3f, type: 2}
+  - {fileID: 2100000, guid: c9e21b8be9e10824a98c8c8562eac1c2, type: 2}
+  - {fileID: 2100000, guid: 62e73ab89547d8745adfac99de74445e, type: 2}
+  - {fileID: 2100000, guid: e8d82367300ebc74a87a887812d2c492, type: 2}
+  - {fileID: 2100000, guid: 22ce6b1c87de9c64091ae452fb679aff, type: 2}
   logPrefab: {fileID: 3331201160813105718, guid: fa3200e3bd78ff54596b89c22148aca6, type: 3}
   checkpointPrefab: {fileID: 2405981767116164822, guid: 175385e7a1795704f97d0cd710197a3f, type: 3}
   finishPrefab: {fileID: 4035798390078049986, guid: 081c4e45418a8284a8d57384e6502b40, type: 3}

@@ -64,7 +64,7 @@ namespace Ridgeline
 
         static void Write()
         {
-            try { File.WriteAllText(FilePath, JsonUtility.ToJson(Data, true)); }
+            try { File.WriteAllText(FilePath, JsonUtility.ToJson(Data, true)); WebBridge.SyncFiles(); }
             catch (Exception e) { Debug.LogWarning("[Ridgeline] Could not save levels: " + e.Message); }
         }
     }

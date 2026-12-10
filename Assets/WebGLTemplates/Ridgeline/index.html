@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en-us">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, height=device-height, initial-scale=1.0, user-scalable=no">
+  <title>{{{ PRODUCT_NAME }}}</title>
+  <link rel="icon" type="image/png" href="favicon.png">
+  <meta name="description" content="Ridgeline Jam: a 2.5D off-road truck game. Haul the cargo, land it clean.">
+  <meta property="og:title" content="Ridgeline Jam">
+  <meta property="og:image" content="splash.jpg">
+  <style>
+    html, body { margin: 0; height: 100%; background: #1a120b; overflow: hidden; font-family: system-ui, sans-serif; }
+    #unity-canvas { width: 100%; height: 100%; display: block; background: #1a120b; outline: none; }
+    #loading { position: fixed; inset: 0; background: #1a120b url("splash.jpg") center / cover no-repeat; transition: opacity .5s; }
+    #loading .band { position: absolute; left: 0; right: 0; bottom: 0; height: 140px; background: rgba(13,9,5,.6);
+                     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; }
+    #loading .track { width: min(820px, 80vw); height: 14px; border-radius: 7px; background: rgba(255,255,255,.2); overflow: hidden; }
+    #loading .fill { width: 0; height: 100%; background: #f29e2e; border-radius: 7px; transition: width .2s; }
+    #loading .status { color: rgba(255,243,220,.85); font-size: 18px; }
+    #fullscreen { position: fixed; right: 14px; bottom: 14px; padding: 8px 14px; border: 0; border-radius: 8px;
+                  background: rgba(40,24,12,.7); color: #fff3dc; font-size: 14px; cursor: pointer; display: none; }
+    #error { position: fixed; left: 50%; top: 40%; transform: translate(-50%,-50%); max-width: 640px; padding: 24px 32px;
+             background: rgba(40,24,12,.92); color: #fff3dc; border: 2px solid #f29e2e; border-radius: 12px; display: none; line-height: 1.5; }
+  </style>
+</head>
+<body>
+  <canvas id="unity-canvas" tabindex="-1"></canvas>
+  <div id="loading">
+    <div class="band">
+      <div class="track"><div class="fill" id="fill"></div></div>
+      <div class="status" id="status">Loading...</div>
+    </div>
+  </div>
+  <button id="fullscreen" title="Full screen">Full screen</button>
+  <div id="error"></div>
+  <script src="Build/{{{ LOADER_FILENAME }}}"></script>
+  <script>
+    var canvas = document.querySelector("#unity-canvas");
+    var fill = document.querySelector("#fill");
+    var status = document.querySelector("#status");
+    var loading = document.querySelector("#loading");
+    var fsButton = document.querySelector("#fullscreen");
+
+    if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) {
+      status.textContent = "Best on a computer with a keyboard or controller.";
+    }
+
+    createUnityInstance(canvas, {
+      dataUrl: "Build/{{{ DATA_FILENAME }}}",
+      frameworkUrl: "Build/{{{ FRAMEWORK_FILENAME }}}",
+      codeUrl: "Build/{{{ CODE_FILENAME }}}",
+      streamingAssetsUrl: "StreamingAssets",
+      companyName: {{{ JSON.stringify(COMPANY_NAME) }}},
+      productName: {{{ JSON.stringify(PRODUCT_NAME) }}},
+      productVersion: {{{ JSON.stringify(PRODUCT_VERSION) }}},
+      matchWebGLToCanvasSize: true,
+    }, function (progress) {
+      fill.style.width = Math.round(progress * 100) + "%";
+      status.textContent = progress < 0.9 ? "Downloading... " + Math.round(progress * 100) + "%" : "Starting...";
+    }).then(function (instance) {
+      loading.style.opacity = 0;
+      setTimeout(function () { loading.remove(); }, 600);
+      fsButton.style.display = "block";
+      fsButton.onclick = function () { instance.SetFullscreen(1); };
+      canvas.focus();
+    }).catch(function (message) {
+      var e = document.querySelector("#error");
+      e.textContent = "The game couldn't start: " + message +
+        " Try an up-to-date Chrome, Edge or Firefox on a computer.";
+      e.style.display = "block";
+    });
+  </script>
+</body>
+</html>
