@@ -20,6 +20,9 @@ shared as a short code like `RJ-MD-B0G3H9`.
 | Ghost on/off | G | Back |
 | Menu | Esc | Start |
 
+On phones, tablets and touch screens, on-screen buttons appear: lean back / forward bottom left, brake and gas
+bottom right, Pause / Respawn / Ghost on the left (Settings → Display → Touch controls: Auto, Always or Off).
+
 ## Features
 - Seeded random levels in nine themes (forest, autumn, pine, desert, snow, city, neon, moon, stunt park) and three difficulties, plus a hand-built Test Track
 - Cargo that can bounce out, truck damage with dents, ghost replays, checkpoint splits, medals

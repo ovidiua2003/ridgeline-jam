@@ -69,6 +69,8 @@ namespace Ridgeline
             var k = Keyboard.current;
             var m = Mouse.current;
             var g = Gamepad.current;
+            var ts = Touchscreen.current;
+            if (ts != null && ts.primaryTouch.press.wasPressedThisFrame) return true;
             return (k != null && k.anyKey.wasPressedThisFrame) || (m != null && m.leftButton.wasPressedThisFrame) ||
                    (g != null && (g.buttonSouth.wasPressedThisFrame || g.startButton.wasPressedThisFrame));
         }

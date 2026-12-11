@@ -4,7 +4,7 @@ using UnityEngine.InputSystem;
 namespace Ridgeline
 {
     /// <summary>
-    /// Reads keyboard and gamepad directly through the Input System.
+    /// Reads keyboard, gamepad and the on-screen touch controls (TouchControls).
     /// Gas: W / Up / Right Trigger / A (south) button.   Brake &amp; reverse: S / Down / Left Trigger.
     /// Tilt: A / D, Left / Right arrows, left stick or d-pad left/right.
     ///   Right = lean forward (nose down), Left = lean back (nose up).
@@ -24,7 +24,7 @@ namespace Ridgeline
                     v = Mathf.Max(v, g.rightTrigger.ReadValue());
                     if (g.buttonSouth.isPressed) v = 1f;
                 }
-                return v;
+                return Mathf.Max(v, TouchControls.Gas);
             }
         }
 
@@ -37,7 +37,7 @@ namespace Ridgeline
                 if (k != null && (k.sKey.isPressed || k.downArrowKey.isPressed)) v = 1f;
                 var g = Gamepad.current;
                 if (g != null) v = Mathf.Max(v, g.leftTrigger.ReadValue());
-                return v;
+                return Mathf.Max(v, TouchControls.Brake);
             }
         }
 
@@ -60,7 +60,7 @@ namespace Ridgeline
                     if (Mathf.Abs(stick) < 0.15f) stick = 0f;
                     v += stick + g.dpad.x.ReadValue();
                 }
-                return Mathf.Clamp(v, -1f, 1f);
+                return Mathf.Clamp(v + TouchControls.Tilt, -1f, 1f);
             }
         }
 
@@ -81,7 +81,7 @@ namespace Ridgeline
             {
                 var k = Keyboard.current;
                 var g = Gamepad.current;
-                return (k != null && k.escapeKey.wasPressedThisFrame) || (g != null && g.startButton.wasPressedThisFrame);
+                return (k != null && k.escapeKey.wasPressedThisFrame) || (g != null && g.startButton.wasPressedThisFrame) || TouchControls.ConsumePause();
             }
         }
 
@@ -92,7 +92,7 @@ namespace Ridgeline
             {
                 var k = Keyboard.current;
                 var g = Gamepad.current;
-                return (k != null && k.gKey.wasPressedThisFrame) || (g != null && g.selectButton.wasPressedThisFrame);
+                return (k != null && k.gKey.wasPressedThisFrame) || (g != null && g.selectButton.wasPressedThisFrame) || TouchControls.ConsumeGhost();
             }
         }
 
@@ -103,7 +103,7 @@ namespace Ridgeline
             {
                 var k = Keyboard.current;
                 var g = Gamepad.current;
-                return (k != null && k.backspaceKey.wasPressedThisFrame) || (g != null && g.buttonNorth.wasPressedThisFrame);
+                return (k != null && k.backspaceKey.wasPressedThisFrame) || (g != null && g.buttonNorth.wasPressedThisFrame) || TouchControls.ConsumeRespawn();
             }
         }
     }

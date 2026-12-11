@@ -185,6 +185,8 @@ namespace Ridgeline
             Row(displayPage, "Render scale",
                 () => Q.RenderScales.Select(s => $"{Mathf.RoundToInt(s * 100f)}%").ToArray(),
                 () => Q.Get(O.RenderScale), v => Q.Set(O.RenderScale, v));
+            Row(displayPage, "Touch controls", () => Fixed("Auto", "Always", "Off"),
+                () => TouchControls.Mode, v => TouchControls.Mode = v);
             Row(displayPage, "Brightness",
                 () => Enumerable.Range(-Q.BrightnessSteps, Q.BrightnessSteps * 2 + 1).Select(b => b == 0 ? "Default" : (b > 0 ? "+" : "−") + Math.Abs(b)).ToArray(),
                 () => Q.Brightness + Q.BrightnessSteps, v => Q.Brightness = v - Q.BrightnessSteps);

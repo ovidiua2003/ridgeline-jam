@@ -35,8 +35,9 @@ namespace Ridgeline
         static int[] values;
         static GraphicsLevel? level;
 
-        /// <summary>First-run preset: High on desktop, Medium in the browser (WebGL is slower).</summary>
-        static GraphicsLevel DefaultLevel => WebBridge.IsWeb ? GraphicsLevel.Medium : GraphicsLevel.High;
+        /// <summary>First-run preset: High on desktop, Medium in a desktop browser, Low on phones and tablets.</summary>
+        static GraphicsLevel DefaultLevel =>
+            Application.isMobilePlatform ? GraphicsLevel.Low : WebBridge.IsWeb ? GraphicsLevel.Medium : GraphicsLevel.High;
 
         /// <summary>Every option's value for a preset.</summary>
         public static int[] PresetValues(GraphicsLevel l)

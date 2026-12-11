@@ -33,7 +33,7 @@ namespace Ridgeline
 
         // ---------------------------------------------------------------- generated shapes
 
-        static Sprite rounded, ring, disc, discRing, checker;
+        static Sprite rounded, ring, disc, discRing, checker, triangle;
 
         /// <summary>Rounded rectangle, 9-sliced (corner radius 20 UI units at multiplier 1).</summary>
         public static Sprite Rounded => rounded != null ? rounded : (rounded = MakeRounded(0f));
@@ -42,6 +42,8 @@ namespace Ridgeline
         public static Sprite Disc => disc != null ? disc : (disc = MakeDisc(0f));
         public static Sprite DiscRing => discRing != null ? discRing : (discRing = MakeDisc(5f));
         public static Sprite Checker => checker != null ? checker : (checker = MakeChecker());
+        /// <summary>A solid triangle pointing right (rotate the image for other directions).</summary>
+        public static Sprite Triangle => triangle != null ? triangle : (triangle = MakeTriangle());
 
         const int ShapeSize = 64;
         const float CornerRadius = 20f;
@@ -88,6 +90,30 @@ namespace Ridgeline
                 float a = Mathf.Clamp01(0.5f - d);
                 if (line > 0f) a *= Mathf.Clamp01(d + line + 0.5f);
                 px[y * n + x] = new Color32(255, 255, 255, (byte)(a * 255f));
+            }
+            tex.SetPixels32(px);
+            tex.Apply(false, true);
+            return Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), 100f);
+        }
+
+        static Sprite MakeTriangle()
+        {
+            int n = ShapeSize;
+            var tex = NewTex(n, n, FilterMode.Bilinear);
+            var px = new Color32[n * n];
+            // Corners (10, 6), (10, 58), (58, 32): soft edges from the distance to each side.
+            Vector2 a = new Vector2(10f, 6f), b = new Vector2(10f, 58f), c = new Vector2(58f, 32f);
+            float Side(Vector2 p, Vector2 u, Vector2 v)
+            {
+                Vector2 d = (v - u).normalized;
+                return (p.x - u.x) * d.y - (p.y - u.y) * d.x; // > 0 inside for clockwise order a->b->c
+            }
+            for (int y = 0; y < n; y++)
+            for (int x = 0; x < n; x++)
+            {
+                var p = new Vector2(x + 0.5f, y + 0.5f);
+                float inside = Mathf.Min(Side(p, a, b), Mathf.Min(Side(p, b, c), Side(p, c, a)));
+                px[y * n + x] = new Color32(255, 255, 255, (byte)(Mathf.Clamp01(inside + 0.5f) * 255f));
             }
             tex.SetPixels32(px);
             tex.Apply(false, true);

@@ -56,7 +56,7 @@ namespace Ridgeline
         Text centerText;
 
         // Progress
-        RectTransform progTrack, progFill, truckMarker, ghostMarker;
+        RectTransform progBar, progTrack, progFill, truckMarker, ghostMarker;
         readonly List<(int order, Image tick)> ticks = new List<(int, Image)>();
         float progStart, progEnd = 1f;
         bool hasProgress;
@@ -303,7 +303,10 @@ namespace Ridgeline
                 controlsText.text = pad ? ControlsPad : ControlsKeyboard;
             }
 
-            if (runStart < 0f) controlsGroup.alpha = 1f;
+            // Touch: the on-screen buttons replace the hint, and the progress bar narrows to fit between them.
+            progBar.sizeDelta = new Vector2(TouchControls.Active ? 900f : 1340f, progBar.sizeDelta.y);
+            if (TouchControls.Active) controlsGroup.alpha = 0f;
+            else if (runStart < 0f) controlsGroup.alpha = 1f;
             else controlsGroup.alpha = 1f - Mathf.Clamp01((Time.unscaledTime - runStart - ControlsVisibleSeconds) / 1f);
         }
 
@@ -329,6 +332,7 @@ namespace Ridgeline
             BuildProgress();
             BuildMessages();
             BuildControls();
+            TouchControls.Build(root);
         }
 
         static Image HudPanel(Transform parent, string name, Vector2 anchor, Vector2 pos, Vector2 size, out Image frame)
@@ -469,6 +473,7 @@ namespace Ridgeline
             var bottom = new Vector2(0.5f, 0f);
             var bar = Ui.Box(root, "Progress", new Color(Ui.HudPanel.r, Ui.HudPanel.g, Ui.HudPanel.b, 0.6f));
             Ui.Place(bar.rectTransform, bottom, new Vector2(0f, 62f), new Vector2(1340f, 40f));
+            progBar = bar.rectTransform;
 
             var track = Ui.Box(bar.transform, "Track", new Color(1f, 1f, 1f, 0.22f), 5f);
             progTrack = track.rectTransform;
