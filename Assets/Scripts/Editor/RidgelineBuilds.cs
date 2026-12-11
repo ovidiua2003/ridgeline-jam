@@ -180,8 +180,26 @@ namespace Ridgeline.EditorTools
             AssetDatabase.SaveAssetIfDirty(r);
         }
 
+        const string MainPipelinePath = "Assets/Settings/PC_RPAsset.asset";
+
+        /// <summary>
+        /// The project's default render pipeline must be the full PC pipeline. Unity decides which URP shaders a build
+        /// keeps partly from the default: with None it drops URP's post-processing (black 3D view on the web), with a
+        /// bare pipeline it drops ambient occlusion and the PC renderer can't start (static on Windows). Quality
+        /// levels still pick their own pipeline at runtime (Mobile for the web, PC for desktop).
+        /// </summary>
+        static void UseMainPipelineAsDefault()
+        {
+            var main = AssetDatabase.LoadAssetAtPath<UnityEngine.Rendering.RenderPipelineAsset>(MainPipelinePath);
+            if (main == null) { Debug.LogWarning("[Ridgeline] " + MainPipelinePath + " not found; default render pipeline left as is."); return; }
+            if (UnityEngine.Rendering.GraphicsSettings.defaultRenderPipeline == main) return;
+            UnityEngine.Rendering.GraphicsSettings.defaultRenderPipeline = main;
+            Debug.Log("[Ridgeline] Default render pipeline set to " + main.name + " for the build.");
+        }
+
         static void ConfigurePlayer()
         {
+            UseMainPipelineAsDefault();
             EnableRendererFeatures();
             var icon = AssetDatabase.LoadAssetAtPath<Texture2D>(IconPath);
             if (icon != null)
