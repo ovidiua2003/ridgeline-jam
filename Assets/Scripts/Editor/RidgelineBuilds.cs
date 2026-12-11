@@ -85,6 +85,7 @@ namespace Ridgeline.EditorTools
                 return false;
             }
             ConfigurePlayer();
+            AssetDatabase.SaveAssets(); // write pending Player Settings (Version!) to disk before building
 
             string dir = Path.Combine(OutRoot, folder);
             FileUtil.DeleteFileOrDirectory(dir);
@@ -122,6 +123,8 @@ namespace Ridgeline.EditorTools
                 Debug.LogError($"[Ridgeline] {folder} build {sum.result}: {sum.totalErrors} errors. See the Console above.");
                 return false;
             }
+            // The release script names files after the version that was actually built.
+            File.WriteAllText(Path.Combine(OutRoot, "version.txt"), PlayerSettings.bundleVersion);
             Debug.Log($"[Ridgeline] {folder} build done: {dir} ({sum.totalSize / (1024f * 1024f):0} MB, {sum.totalTime.TotalMinutes:0.0} min)");
             return true;
         }

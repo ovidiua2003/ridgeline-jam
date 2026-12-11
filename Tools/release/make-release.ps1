@@ -29,8 +29,13 @@ $win = Join-Path $builds "Windows"
 $lin = Join-Path $builds "Linux"
 $out = Join-Path $builds "Release"
 
-$settings = Get-Content (Join-Path $root "ProjectSettings\ProjectSettings.asset") -Raw
-if ($settings -match "bundleVersion:\s*(\S+)") { $version = $Matches[1] } else { $version = "0.1.0" }
+# The version the Unity build menu wrote when it built (Builds\version.txt); else Player Settings on disk.
+$versionFile = Join-Path $builds "version.txt"
+if (Test-Path $versionFile) { $version = (Get-Content $versionFile -Raw).Trim() }
+else {
+  $settings = Get-Content (Join-Path $root "ProjectSettings\ProjectSettings.asset") -Raw
+  if ($settings -match "bundleVersion:\s*(\S+)") { $version = $Matches[1] } else { $version = "0.1.0" }
+}
 Write-Host "Packaging Ridgeline Jam $version" -ForegroundColor Yellow
 
 if (Test-Path $out) { Remove-Item $out -Recurse -Force }
